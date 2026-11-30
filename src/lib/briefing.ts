@@ -96,22 +96,65 @@ export type Brief = {
   date: string; lok: string; fas: string; tim: string; rev: string; plan: string; jml: string; gr: string;
   materi: string[];                       // materi terpilih, berurutan
   teams: string[];                        // id tim terpilih, berurutan
-  alasan: Record<string, string[]>;       // id tim -> poin alasan terpilih
-  custom: { materi: string[]; alasan: Record<string, string[]> };  // pilihan yang diketik sendiri (tersimpan untuk dipakai lagi)
+  alasan: string[];                       // poin alasan terpilih, berurutan (satu daftar untuk semua tim terpilih)
+  custom: { materi: string[]; alasan: string[] };  // pilihan yang diketik sendiri (tersimpan untuk dipakai lagi)
 };
+
+// ---- Aturan alasan ----
+// 1 tim: maksimal 5 poin. 2 tim: 7 poin, judul "Tim A & Tim B". 3 tim atau lebih: 5 poin, judul "All Dept".
+// Batas ini ukuran isian otomatis dan acak; poin tambahan yang dipilih atau diketik sendiri tetap boleh.
+export const limitAlasan = (nTim: number) => (nTim === 2 ? 7 : 5);
+export const labelTim = (id: string) => (id === "all" ? "All Dept" : `Tim ${timById(id)?.nama ?? id}`);
+export const headerAlasan = (teams: string[]) => (teams.length === 0 || teams.length >= 3 ? "All Dept" : teams.map(labelTim).join(" & "));
+const uniq = (a: string[]) => [...new Set(a)];
+// Semua poin yang bisa dipilih: poin tim terpilih + yang diketik sendiri.
+export const poolAlasan = (b: Pick<Brief, "teams" | "custom">) => uniq([...b.teams.flatMap((id) => timById(id)?.alasan ?? []), ...b.custom.alasan]);
+// Nama tim asal sebuah poin (untuk label di daftar pilihan); kosong kalau diketik sendiri.
+export const asalPoin = (p: string, teams: string[]) => teams.filter((id) => timById(id)?.alasan.includes(p)).map((id) => timById(id)!.nama).join(", ");
+
+function shuffle<T>(a: T[], rng: () => number) {
+  const x = a.slice();
+  for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; }
+  return x;
+}
+// Ambil n poin acak dari tim terpilih, bergiliran antar tim supaya semua tim terwakili. Poin di "pakai" dilewati.
+export function acakPoin(teams: string[], n: number, pakai: string[] = [], rng: () => number = Math.random): string[] {
+  const groups = teams.map((id) => shuffle((timById(id)?.alasan ?? []).filter((p) => !pakai.includes(p)), rng));
+  const out: string[] = [];
+  if (!groups.length) return out;
+  let g = Math.floor(rng() * groups.length);
+  for (let guard = 0; out.length < n && guard < 1000; guard++) {
+    const grp = groups[g % groups.length]; g++;
+    const p = grp.shift();
+    if (p !== undefined && !out.includes(p) && !pakai.includes(p)) out.push(p);
+    if (groups.every((x) => x.length === 0)) break;
+  }
+  return out;
+}
+// Setelah pilihan tim berubah: poin yang masih berlaku dipertahankan (maks. batas), kekurangannya diisi acak.
+export function selaraskan(b: Pick<Brief, "teams" | "alasan" | "custom">, rng: () => number = Math.random): string[] {
+  if (!b.teams.length) return [];
+  const n = limitAlasan(b.teams.length), pool = poolAlasan(b);
+  const keep = b.alasan.filter((p) => pool.includes(p)).slice(0, Math.max(n, 0));
+  return keep.length >= n ? keep : [...keep, ...acakPoin(b.teams, n - keep.length, keep, rng)];
+}
 
 export const defaultBrief = (): Brief => ({
   date: todayStr(), lok: "BCP", fas: "SPV & HSE", tim: "Muhammad Fadhil Hani", rev: "Aman",
   plan: "Continue kegiatan operasional All Dept & closing temuan inspeksi internal", jml: "", gr: "Kami bisa, Yakin bisa, Harus bisa",
-  materi: [...MATERI_UTAMA], teams: ["all"], alasan: { all: [...TIMS[0].alasan] }, custom: { materi: [], alasan: {} },
+  materi: [...MATERI_UTAMA], teams: ["all"], alasan: TIMS[0].alasan.slice(0, 5), custom: { materi: [], alasan: [] },
 });
 
-// Semua poin yang bisa dipilih untuk tim ini: bawaan + yang diketik sendiri.
-export const poinTim = (b: Pick<Brief, "custom">, id: string) => [...(timById(id)?.alasan ?? []), ...(b.custom.alasan[id] ?? [])];
 export const daftarMateri = (b: Pick<Brief, "custom">) => [...MATERI_LIST, ...b.custom.materi.filter((m) => !MATERI_LIST.includes(m))];
 
 const clean = (s: string) => s.replace(/\s+/g, " ").trim();
 const strs = (v: unknown, max = 60): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").map(clean).filter(Boolean).slice(0, max) : []);
+// Format lama menyimpan poin per tim ({ idTim: [poin] }); diratakan jadi satu daftar.
+const flat = (v: unknown, max: number): string[] => {
+  if (Array.isArray(v)) return uniq(strs(v, max));
+  if (v && typeof v === "object") return uniq(Object.values(v as Record<string, unknown>).flatMap((x) => strs(x, max))).slice(0, max);
+  return [];
+};
 
 // Memeriksa data dari localStorage (bisa rusak atau dari versi lama) dan mengisi yang kurang dengan nilai bawaan.
 export function sanitizeBrief(raw: unknown): Brief {
@@ -119,31 +162,24 @@ export function sanitizeBrief(raw: unknown): Brief {
   if (!raw || typeof raw !== "object") return d;
   const r = raw as Record<string, unknown>;
   const str = (k: keyof Brief, max = 200) => (typeof r[k] === "string" ? (r[k] as string).slice(0, max) : (d[k] as string));
-  const teams = strs(r.teams, 10).filter((id) => timById(id));
-  const al: Record<string, string[]> = {};
-  const ra = r.alasan && typeof r.alasan === "object" ? (r.alasan as Record<string, unknown>) : {};
-  teams.forEach((id) => { al[id] = strs(ra[id]); });
+  const hasTeams = Array.isArray(r.teams);
+  const teams = uniq(strs(r.teams, 10).filter((id) => timById(id)));
   const cu = r.custom && typeof r.custom === "object" ? (r.custom as Record<string, unknown>) : {};
-  const cal: Record<string, string[]> = {};
-  const rca = cu.alasan && typeof cu.alasan === "object" ? (cu.alasan as Record<string, unknown>) : {};
-  TIMS.forEach((t) => { const l = strs(rca[t.id], 30); if (l.length) cal[t.id] = l; });
   const date = typeof r.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : d.date;
+  const base = { teams: hasTeams ? teams : d.teams, custom: { materi: strs(cu.materi, 30), alasan: flat(cu.alasan, 30) } };
+  const alasan = hasTeams ? flat(r.alasan, 40).filter((p) => poolAlasan(base).includes(p)) : d.alasan;
   return {
     // Tanggal dari hari lalu diganti hari ini; pilihan materi dan alasan tetap dipakai.
     date: date < d.date ? d.date : date,
     lok: str("lok", 60), fas: str("fas", 80), tim: str("tim", 80), rev: str("rev", 60), plan: str("plan", 300), jml: str("jml", 6).replace(/\D/g, ""), gr: str("gr", 200),
-    materi: Array.isArray(r.materi) ? strs(r.materi) : d.materi, teams: Array.isArray(r.teams) ? teams : d.teams,
-    alasan: Array.isArray(r.teams) ? al : d.alasan, custom: { materi: strs(cu.materi, 30), alasan: cal },
+    materi: Array.isArray(r.materi) ? strs(r.materi) : d.materi, teams: base.teams, alasan, custom: base.custom,
   };
 }
 
 export function briefingText(b: Brief): string {
   const p = dateParts(b.date), v = (s: string) => s.trim();
   const materi = b.materi.map((t, i) => `${i + 1}. ${t}`).join("\n");
-  const grup = b.teams.map((id) => {
-    const t = timById(id), pts = (b.alasan[id] ?? []).filter(Boolean);
-    return t ? [t.judul, ...pts.map((x) => "* " + x)].join("\n") : "";
-  }).filter(Boolean);
+  const alasan = b.teams.length ? [headerAlasan(b.teams), ...b.alasan.filter(Boolean).map((x) => "* " + x)].join("\n") : "-";
   return `Daily Safety Briefing DPS
 Hari : ${p.hari}
 Tanggal : ${p.d} ${p.m} ${p.y}
@@ -156,7 +192,7 @@ ${materi || "-"}
 
 Review kerja : ${v(b.rev)}
 Alasan :
-${grup.join("\n\n") || "-"}
+${alasan}
 
 Plan kerja hari ini : ${v(b.plan)}
 

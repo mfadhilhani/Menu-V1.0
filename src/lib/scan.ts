@@ -231,3 +231,13 @@ export function enh(od: Img, mode: ScanMode) {
   }
   return od;
 }
+
+// ---- Kamera live ----
+// Luas segi empat (selalu positif). Dipakai untuk menolak deteksi yang terlalu kecil.
+export const quadArea = (q: Pt[]) => Math.abs(area(q));
+// Dua deteksi dianggap sama (kamera diam) kalau tiap sudut bergeser tidak lebih dari tol piksel.
+export const stable = (a: Pt[] | null, b: Pt[] | null, tol: number) =>
+  !!a && !!b && a.length === 4 && b.length === 4 && a.every((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1]) <= tol);
+// Haluskan gerakan bingkai: campur deteksi baru ke bingkai lama (k = bobot deteksi baru, 0..1).
+export const smooth = (prev: Pt[] | null, next: Pt[], k = 0.5): Pt[] =>
+  prev && prev.length === 4 ? next.map((p, i): Pt => [prev[i][0] + (p[0] - prev[i][0]) * k, prev[i][1] + (p[1] - prev[i][1]) * k]) : next;

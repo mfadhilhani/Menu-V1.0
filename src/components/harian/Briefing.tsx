@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Brief, briefingText, daftarMateri, defaultBrief, MATERI_UTAMA, poinTim, sanitizeBrief, timById, TIMS } from "@/lib/briefing";
+import { acakPoin, asalPoin, Brief, briefingText, daftarMateri, defaultBrief, headerAlasan, limitAlasan, MATERI_UTAMA, poolAlasan, sanitizeBrief, selaraskan, TIMS } from "@/lib/briefing";
 import { copyText, openWa } from "@/lib/share";
 import { dateParts } from "@/lib/text";
 
@@ -15,7 +15,9 @@ export default function Briefing({ toast }: { toast: (m: string) => void }) {
   const [pick, setPick] = useState(false);                     // panel pilih materi terbuka
   const [q, setQ] = useState("");
   const [own, setOwn] = useState("");
-  const [ownA, setOwnA] = useState<Record<string, string>>({});
+  const [pickA, setPickA] = useState(false);                    // panel pilih poin alasan terbuka
+  const [qa, setQa] = useState("");
+  const [ownA, setOwnA] = useState("");
   const ownRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { try { setB(sanitizeBrief(JSON.parse(localStorage.getItem(KEY) || "null"))); } catch { /* pakai bawaan */ } setReady(true); }, []);
@@ -38,24 +40,24 @@ export default function Briefing({ toast }: { toast: (m: string) => void }) {
   const moveMateri = (i: number, d: -1 | 1) => { const a = b.materi.slice(), j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; up({ materi: a }); };
   const delMateri = (i: number) => up({ materi: b.materi.filter((_, k) => k !== i) });
 
-  // ---- alasan per tim ----
+  // ---- alasan ----
+  // Satu daftar poin untuk semua tim terpilih. Jumlah otomatis: 1 tim 5 poin, 2 tim 7 poin, 3+ tim 5 poin (judul All Dept).
+  const batas = limitAlasan(b.teams.length), pool = poolAlasan(b);
+  const sisaA = pool.filter((p) => !b.alasan.includes(p) && (!qa.trim() || norm(p).includes(norm(qa))));
   const toggleTim = (id: string) => {
-    if (b.teams.includes(id)) { const rest = { ...b.alasan }; delete rest[id]; up({ teams: b.teams.filter((t) => t !== id), alasan: rest }); }
-    else up({ teams: [...b.teams, id], alasan: { ...b.alasan, [id]: poinTim(b, id) } });   // tim baru: semua poinnya terpilih, tinggal dicentang ulang
+    const teams = b.teams.includes(id) ? b.teams.filter((t) => t !== id) : [...b.teams, id];
+    up({ teams, alasan: selaraskan({ teams, alasan: b.alasan, custom: b.custom }) });
   };
-  const togglePoin = (id: string, p: string) => {
-    const cur = b.alasan[id] ?? [], all = poinTim(b, id);
-    const next = cur.includes(p) ? cur.filter((x) => x !== p) : all.filter((x) => x === p || cur.includes(x));   // urutan poin mengikuti daftar
-    up({ alasan: { ...b.alasan, [id]: next } });
-  };
-  const setAll = (id: string, on: boolean) => up({ alasan: { ...b.alasan, [id]: on ? poinTim(b, id) : [] } });
-  const addOwnPoin = (id: string) => {
-    const v = clean(ownA[id] || ""); if (!v) return;
-    const all = poinTim(b, id), hit = all.find((x) => norm(x) === norm(v)) ?? v;
-    const cu = all.includes(hit) ? b.custom.alasan : { ...b.custom.alasan, [id]: [...(b.custom.alasan[id] ?? []), hit] };
-    const cur = b.alasan[id] ?? [];
-    up({ custom: { ...b.custom, alasan: cu }, alasan: { ...b.alasan, [id]: cur.includes(hit) ? cur : [...cur, hit] } });
-    setOwnA((x) => ({ ...x, [id]: "" }));
+  const acakA = () => up({ alasan: acakPoin(b.teams, batas) });
+  const addPoin = (p: string) => up({ alasan: [...b.alasan, p] });
+  const movePoin = (i: number, d: -1 | 1) => { const a = b.alasan.slice(), j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; up({ alasan: a }); };
+  const delPoin = (i: number) => up({ alasan: b.alasan.filter((_, k) => k !== i) });
+  const addOwnPoin = () => {
+    const v = clean(ownA); if (!v) return;
+    if (b.alasan.some((x) => norm(x) === norm(v))) { toast("Poin itu sudah ada"); return; }
+    const known = pool.find((x) => norm(x) === norm(v)) ?? v;
+    up({ alasan: [...b.alasan, known], custom: { ...b.custom, alasan: pool.includes(known) ? b.custom.alasan : [...b.custom.alasan, known] } });
+    setOwnA("");
   };
 
   const hari = dateParts(b.date).hari;
@@ -111,33 +113,52 @@ export default function Briefing({ toast }: { toast: (m: string) => void }) {
       <div className="g1" style={{ marginTop: 14 }}><label htmlFor="b-rev">Review kerja</label><input id="b-rev" value={b.rev} onChange={(e) => up({ rev: e.target.value })} /></div>
 
       {/* ===== Alasan ===== */}
-      <div className="hv-head"><h3>Alasan review kerja</h3><span className="hv-count">{b.teams.length} tim</span></div>
-      <p className="hint" style={{ marginTop: 0 }}>Pilih tim, lalu centang poin alasan yang berlaku. Poin tiap tim sesuai Rekap Daily.</p>
+      <div className="hv-head"><h3>Alasan review kerja</h3><span className="hv-count">{b.alasan.length} poin</span></div>
+      <p className="hint" style={{ marginTop: 0 }}>Pilih tim. 1 tim: 5 poin. 2 tim: 7 poin, ditulis “Tim A &amp; Tim B”. 3 tim atau lebih: 5 poin, ditulis “All Dept”. Poin diisi acak dari tim yang dipilih.</p>
       <div className="hv-chips" role="group" aria-label="Pilih tim">
         {TIMS.map((t) => (
           <button type="button" key={t.id} className={"hv-chip" + (b.teams.includes(t.id) ? " on" : "")} aria-pressed={b.teams.includes(t.id)} onClick={() => toggleTim(t.id)}>{t.nama}</button>
         ))}
       </div>
-      {b.teams.map((id) => {
-        const t = timById(id)!, all = poinTim(b, id), on = b.alasan[id] ?? [];
-        return (
-          <fieldset className="hv-team" key={id}>
-            <legend>{t.judul} <span className="hv-count">{on.length}/{all.length}</span></legend>
-            <div className="hv-mini">
-              <button type="button" className="mini" onClick={() => setAll(id, true)}>Pilih semua</button>
-              <button type="button" className="mini" onClick={() => setAll(id, false)}>Kosongkan</button>
-            </div>
-            {all.map((p) => (
-              <label className="hv-ck" key={p}><input type="checkbox" checked={on.includes(p)} onChange={() => togglePoin(id, p)} /><span>{p}</span></label>
+      {b.teams.length === 0 ? <p className="hint">Pilih minimal satu tim.</p> : (
+        <>
+          <p className="hv-judul">Ditulis sebagai: <b>{headerAlasan(b.teams)}</b> · target {batas} poin</p>
+          {b.alasan.length === 0 && <p className="hint">Belum ada poin. Ketuk “Acak poin” atau “Tambah poin”.</p>}
+          <ol className="hv-sel">
+            {b.alasan.map((m, i) => (
+              <li key={m}>
+                <span className="hv-t">{m}</span>
+                <span className="hv-ctl">
+                  <button type="button" aria-label={`Naikkan: ${m}`} disabled={i === 0} onClick={() => movePoin(i, -1)}>▲</button>
+                  <button type="button" aria-label={`Turunkan: ${m}`} disabled={i === b.alasan.length - 1} onClick={() => movePoin(i, 1)}>▼</button>
+                  <button type="button" className="x" aria-label={`Hapus: ${m}`} onClick={() => delPoin(i)}>×</button>
+                </span>
+              </li>
             ))}
-            <div className="inl" style={{ marginTop: 8 }}>
-              <input value={ownA[id] || ""} onChange={(e) => setOwnA((x) => ({ ...x, [id]: e.target.value }))} placeholder="Poin lain (ketik sendiri)" enterKeyHint="done" maxLength={160} aria-label={`Poin lain untuk ${t.judul}`}
-                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addOwnPoin(id); } }} />
-              <button type="button" onClick={() => addOwnPoin(id)}>Tambah</button>
+          </ol>
+          <div className="acts">
+            <button type="button" className="p" onClick={acakA}>🎲 Acak poin ({batas})</button>
+            <button type="button" className="hv-add1" aria-expanded={pickA} onClick={() => setPickA((x) => !x)}>{pickA ? "Tutup daftar poin" : "+ Tambah poin"}</button>
+          </div>
+          {pickA && (
+            <div className="hv-pick">
+              <input type="search" value={qa} onChange={(e) => setQa(e.target.value)} placeholder="Cari poin…" aria-label="Cari poin alasan" />
+              <div className="hv-opts" role="list">
+                {sisaA.map((m) => {
+                  const asal = asalPoin(m, b.teams);
+                  return <button type="button" role="listitem" key={m} onClick={() => addPoin(m)}><span className="plus" aria-hidden="true">＋</span><span>{m}{b.teams.length > 1 && asal ? <small className="hv-asal"> · {asal}</small> : null}</span></button>;
+                })}
+                {sisaA.length === 0 && <p className="hint">{qa.trim() ? "Tidak ada poin yang cocok. Tambahkan sendiri di bawah." : "Semua poin dari tim terpilih sudah dipilih."}</p>}
+              </div>
+              <div className="inl">
+                <input value={ownA} onChange={(e) => setOwnA(e.target.value)} placeholder="Poin lain (ketik sendiri)" enterKeyHint="done" maxLength={160} aria-label="Poin alasan lain"
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addOwnPoin(); } }} />
+                <button type="button" className="p" onClick={addOwnPoin}>Tambah</button>
+              </div>
             </div>
-          </fieldset>
-        );
-      })}
+          )}
+        </>
+      )}
 
       <div className="g1" style={{ marginTop: 14 }}><label htmlFor="b-plan">Plan kerja hari ini</label><input id="b-plan" value={b.plan} onChange={(e) => up({ plan: e.target.value })} /></div>
       <div className="g2">

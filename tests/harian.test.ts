@@ -27,3 +27,15 @@ test("penerimaan: keterangan frozen dan sayur", () => {
   assert.equal(BARANG.Chilled[0].reps![2].cap("BCP", "2026-11-30"), "Pencucian Fresh Raw Material Site BCP\nSenin, 30 November 2026");
   assert.equal(BARANG.Dry[0].reps, undefined);
 });
+
+import { quadArea, smooth, stable } from "@/lib/scan";
+test("kamera live: stabil, luas, dan penghalusan bingkai", () => {
+  const a: [number, number][] = [[10, 10], [100, 10], [100, 150], [10, 150]];
+  const b: [number, number][] = [[11, 10], [101, 11], [100, 151], [10, 149]];
+  assert.ok(stable(a, b, 3));
+  assert.ok(!stable(a, [[30, 10], [100, 10], [100, 150], [10, 150]], 3));
+  assert.ok(!stable(null, b, 3));
+  assert.equal(quadArea(a), 90 * 140);
+  assert.deepEqual(smooth(null, b), b);
+  assert.deepEqual(smooth(a, b, 0.5)[0], [10.5, 10]);
+});

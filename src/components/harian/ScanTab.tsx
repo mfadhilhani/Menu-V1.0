@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { setScan } from "@/lib/harianPhotos";
 import { aspect, detect, enh, isConvex, Pt, ScanMode, warp } from "@/lib/scan";
 import { saveBlob, sendImage } from "@/lib/share";
+import LiveCamera from "./LiveCamera";
 
 type Target = "hadir" | "hyg" | "none";
 const TG: Record<string, string> = { hadir: "Daftar Hadir", hyg: "Inspection Personal Hygiene" };
@@ -20,6 +21,7 @@ export default function ScanTab({ toast, openForm }: { toast: (m: string) => voi
   const [autoProc, setAutoProc] = useState(true);
   const [autoFill, setAutoFill] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [camOpen, setCamOpen] = useState(false);               // kamera live (auto crop) terbuka
   const [res, setRes] = useState<{ blob: Blob; url: string } | null>(null);
   const [msg, setMsg] = useState("");
   const live = useRef({ mode, target, autoFill });
@@ -129,6 +131,7 @@ export default function ScanTab({ toast, openForm }: { toast: (m: string) => voi
 
   return (
     <>
+      {camOpen && <LiveCamera onClose={() => setCamOpen(false)} onCapture={(f) => { setCamOpen(false); load(f); }} />}
       <section aria-labelledby="hv-sc">
         <h2 id="hv-sc">Scan Dokumen</h2>
         <p className="hint" style={{ marginTop: 0 }}>Foto kertas dari atas. Tepinya terdeteksi otomatis lalu diluruskan seperti CamScanner.</p>
@@ -139,7 +142,10 @@ export default function ScanTab({ toast, openForm }: { toast: (m: string) => voi
           <option value="none">Hanya scan (tanpa form)</option>
         </select>
         <div className="acts">
-          <label className="hv-btn hv-wa">📷 Ambil foto<input className="hv-vh" type="file" accept="image/*" capture="environment" onChange={(e) => { load(e.target.files?.[0]); e.target.value = ""; }} /></label>
+          <button type="button" className="hv-wa" onClick={() => setCamOpen(true)}>📹 Kamera live (auto crop)</button>
+        </div>
+        <div className="acts">
+          <label className="hv-btn ghost">📷 Ambil foto<input className="hv-vh" type="file" accept="image/*" capture="environment" onChange={(e) => { load(e.target.files?.[0]); e.target.value = ""; }} /></label>
           <label className="hv-btn ghost">🖼 Dari galeri<input className="hv-vh" type="file" accept="image/*" onChange={(e) => { load(e.target.files?.[0]); e.target.value = ""; }} /></label>
         </div>
       </section>
