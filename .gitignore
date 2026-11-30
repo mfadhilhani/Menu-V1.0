@@ -4,3 +4,7 @@ node_modules
 .env
 next-env.d.ts
 *.tsbuildinfo
+
+# Alat bantu lokal (dibuat ulang otomatis, berisi path komputer)
+graphify-out/
+.claude/
