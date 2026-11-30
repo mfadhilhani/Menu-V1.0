@@ -1,14 +1,22 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { addPhotos, buildImage, fileUrl, Lay, markSent, movePhoto, removePhoto, setLay, usePhotos } from "@/lib/harianPhotos";
+import { LapSlot, setLapImage } from "@/lib/laporanStore";
 import { saveBlob, sendImage } from "@/lib/share";
 
+// Susunan foto yang terakhir diteruskan ke Laporan, per form. Dipakai supaya membuka ulang form (atau pergantian shift)
+// tidak menimpa slot Laporan dengan foto yang sama; hanya perubahan foto yang diteruskan.
+const mirrored = new Map<string, { f: File[]; l: Lay }>();
+
 // Foto + keterangan + kirim. Foto disimpan di memori halaman (lib/harianPhotos), jadi tidak hilang saat pindah tab.
-export default function PhotoReport({ id, defLay = "v", caption, toast }: { id: string; defLay?: Lay; caption: string; toast: (m: string) => void }) {
+// lapSlot: kalau diisi (Site BCP), gambar hasil susunan otomatis ikut masuk ke slot itu di tab Laporan.
+export default function PhotoReport({ id, defLay = "v", caption, toast, lapSlot }: { id: string; defLay?: Lay; caption: string; toast: (m: string) => void; lapSlot?: LapSlot }) {
   const ph = usePhotos(id, defLay);
   const [cap, setCap] = useState(caption);
   const [pv, setPv] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const slot = useRef(lapSlot);
+  slot.current = lapSlot;
   useEffect(() => { setCap(caption); }, [caption]);
 
   // Pratinjau hasil susunan; dibuat ulang (tertunda sebentar) setiap foto atau susunan berubah.
@@ -18,11 +26,15 @@ export default function PhotoReport({ id, defLay = "v", caption, toast }: { id: 
       try {
         const b = await buildImage(ph.files, ph.lay);
         if (dead) return;
-        if (b) { url = URL.createObjectURL(b); setPv(url); } else setPv(null);
+        if (b) {
+          url = URL.createObjectURL(b); setPv(url);
+          const m = mirrored.get(id);
+          if (slot.current && (!m || m.f !== ph.files || m.l !== ph.lay)) { mirrored.set(id, { f: ph.files, l: ph.lay }); void setLapImage(slot.current, b); }
+        } else setPv(null);
       } catch { if (!dead) setPv(null); }
     }, 120);
     return () => { dead = true; clearTimeout(t); if (url) URL.revokeObjectURL(url); };
-  }, [ph.files, ph.lay]);
+  }, [ph.files, ph.lay, id]);
 
   const n = ph.files.length;
   const take = (e: React.ChangeEvent<HTMLInputElement>) => { if (e.target.files) addPhotos(id, e.target.files, defLay); e.target.value = ""; };

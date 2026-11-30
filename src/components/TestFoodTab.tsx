@@ -108,7 +108,7 @@ export default function TestFoodTab({ s, up, setList, sync, copy, wa, toast, ns 
           <button type="button" className="p" onClick={() => wa(text)}>Kirim teks ke WhatsApp</button>
         </div>
       </section>
-      <TfCollage text={text} date={s.dt} toast={toast} ns={ns} />
+      <TfCollage text={text} date={s.dt} toast={toast} ns={ns} meal={s.meal} />
     </>
   );
 }

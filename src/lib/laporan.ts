@@ -25,6 +25,12 @@ export const defaultLaporan = (today: string): Laporan => ({
   area: "BCP – Monitoring Area Camp Pelangi", lokasi: "BCP Camp Pelangi", observer: "Fadhil", pengawas: "",
   jenis: "negatif", temuan: "", tindakan: "", status: "Close",
 });
+// Isian laporan hari baru: semua isi harian dikosongkan (shift malam, kegiatan, temuan, pengawas), sedangkan data
+// yang jarang berubah (Safe Day, observer, area, lokasi, nama kegiatan terakhir) dibawa dari laporan sebelumnya.
+export const dailyLaporan = (prev: Laporan, today: string): Laporan => ({
+  ...defaultLaporan(today), safe: prev.safe, observer: prev.observer, area: prev.area, lokasi: prev.lokasi,
+  kegiatan: { on: false, judul: prev.kegiatan.judul },
+});
 const s = (v: unknown, d: string, max = 200) => (typeof v === "string" ? v.slice(0, max) : d);
 export function sanitizeLaporan(raw: unknown, today: string): Laporan {
   const d = defaultLaporan(today);
@@ -162,8 +168,6 @@ export function buildSlides(L: Laporan, rows: RekapRow[], dims: Dims): Slide[] {
 
   // 5. Daily Inspeksi
   const s5: El[] = [title("Daily Inspeksi HSE DPS")];
-  s5.push({ t: "box", x: 70, y: 150, w: 235, h: 22, text: "Before", size: 13, bold: true, color: "5A6A85", align: "c", valign: "m", font: "Arial", pad: 0 });
-  s5.push({ t: "box", x: 310, y: 322, w: 225, h: 22, text: "After", size: 13, bold: true, color: "5A6A85", align: "c", valign: "m", font: "Arial", pad: 0 });
   pic(s5, dims, IMG.before, 70, 175, 235, 340);
   pic(s5, dims, IMG.after, 310, 347, 225, 340);
   const tx = 576.3, tw = 512.6;

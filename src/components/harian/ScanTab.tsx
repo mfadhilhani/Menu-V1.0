@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setScan } from "@/lib/harianPhotos";
+import { photoId, shiftAt } from "@/lib/harian";
 import { aspect, detect, enh, isConvex, Pt, ScanMode, warp } from "@/lib/scan";
 import { saveBlob, sendImage } from "@/lib/share";
 import LiveCamera from "./LiveCamera";
@@ -86,7 +87,7 @@ export default function ScanTab({ toast, openForm }: { toast: (m: string) => voi
       if (!blob) throw new Error("gambar kosong");
       setRes((old) => { if (old) URL.revokeObjectURL(old.url); return { blob, url: URL.createObjectURL(blob) }; });
       const { target: tg, autoFill: af } = live.current; let text = "Hasil scan siap.";
-      if (af && tg !== "none") { setScan(tg, new File([blob], `scan-${Date.now()}.jpg`, { type: "image/jpeg" })); text = `✓ Foto 1 pada form ${TG[tg]} sudah terisi otomatis.`; }
+      if (af && tg !== "none") { setScan(photoId(tg, shiftAt(new Date().getHours())), new File([blob], `scan-${Date.now()}.jpg`, { type: "image/jpeg" })); text = `✓ Foto 1 pada form ${TG[tg]} sudah terisi otomatis.`; }
       setMsg(text);
       setTimeout(() => outRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 60);
     } catch (e) { toast("Scan gagal: " + (e instanceof Error ? e.message : "coba foto lain")); }

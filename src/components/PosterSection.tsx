@@ -125,7 +125,9 @@ export default function PosterSection({ s, setSlots, sync, toast, ns, brand }: P
   const files = async (which: "poster" | "kolase") => {
     const c = which === "poster" ? poster.current : kolase.current;
     if (!c) return null;
-    return new File([await blobOf(c)], `menu-${meal.toLowerCase()}${which === "kolase" ? "-kode-warna" : ""}.png`, { type: "image/png" });
+    const f = new File([await blobOf(c)], `menu-${meal.toLowerCase()}${which === "kolase" ? "-kode-warna" : ""}.png`, { type: "image/png" });
+    if (which === "kolase" && dinner && ns === "") void setLapImage("warna", f);   // Site BCP: kode warna Dinner ikut masuk ke Laporan
+    return f;
   };
   const download = async (which: "poster" | "kolase") => {
     const f = await files(which);
@@ -187,7 +189,7 @@ export default function PosterSection({ s, setSlots, sync, toast, ns, brand }: P
       <div className="acts">
         <button type="button" onClick={() => download("poster")}>Unduh poster biasa</button>
         <button type="button" disabled={!hasKolase} onClick={() => download("kolase")}>Unduh poster kode warna</button>
-        {dinner && <button type="button" disabled={!hasKolase} onClick={async () => { const f = await files("kolase"); if (f) { await setLapImage("warna", f); toast("Kode Warna Dinner disimpan ke Laporan"); } }}>Simpan ke Laporan (Kode Warna Dinner)</button>}
+        {dinner && ns === "" && <button type="button" disabled={!hasKolase} onClick={async () => { if (await files("kolase")) toast("Kode Warna Dinner disimpan ke Laporan"); }}>Simpan ke Laporan (Kode Warna Dinner)</button>}
         <button type="button" className="p" onClick={() => send("poster")}>Kirim poster biasa + laporan kalori ke WhatsApp</button>
         <button type="button" className="p" disabled={!hasKolase} onClick={() => send("kolase")}>Kirim poster kode warna + pesan kode warna ke WhatsApp</button>
       </div>

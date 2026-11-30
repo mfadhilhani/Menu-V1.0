@@ -1,9 +1,8 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { drawRowCollage, drawTfCollage } from "@/lib/canvas";
-import { buildImage, usePhotos } from "@/lib/harianPhotos";
 import { buildSlides, daysInMonth, jmlText, laporanName, rekapName, rekapRows, rekapWindow, tglPanjang, type Laporan, type Rekap } from "@/lib/laporan";
-import { clearLapImage, lapImage, loadLaporan, loadLapImages, loadRekap, saveLaporan, setLapImage, upsertRekap, useLapVersion, type LapSlot } from "@/lib/laporanStore";
+import { clearLapImage, lapImage, loadLaporan, loadLapImages, loadRekap, onRollover, rolloverLaporan, saveLaporan, setLapImage, upsertRekap, useLapVersion, type LapSlot } from "@/lib/laporanStore";
 import { drawSlide, loadBg, prepare, renderPdf, renderPptx } from "@/lib/laporanRender";
 import { rekapXlsx } from "@/lib/rekapXlsx";
 import { usePhotoList } from "@/lib/photos";
@@ -32,7 +31,7 @@ function Thumb({ blob }: { blob?: Blob | null }) {
   return u ? <img className="hv-lthumb" src={u} alt="" /> : <div className="hv-lthumb empty">Belum ada</div>;
 }
 
-function Slot({ slot, label, extra, toast }: { slot: LapSlot; label: string; extra?: { label: string; run: () => Promise<Blob | null | undefined> }; toast: (m: string) => void }) {
+function Slot({ slot, label, extra, form, toast }: { slot: LapSlot; label: string; extra?: { label: string; run: () => Promise<Blob | null | undefined> }; form?: () => void; toast: (m: string) => void }) {
   const rec = lapImage(slot);
   const [busy, setBusy] = useState(false);
   const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -53,6 +52,7 @@ function Slot({ slot, label, extra, toast }: { slot: LapSlot; label: string; ext
       <div className="acts">
         <label className="hv-btn ghost">{busy ? "Memproses…" : rec ? "Ganti foto" : "Pilih foto"}<input className="hv-vh" type="file" accept="image/*" multiple disabled={busy} onChange={pick} /></label>
         {extra && <button type="button" disabled={busy} onClick={take}>{extra.label}</button>}
+        {form && <button type="button" onClick={form}>Isi di form</button>}
         {rec && <button type="button" onClick={() => clearLapImage(slot)}>Hapus</button>}
       </div>
     </div>
@@ -68,28 +68,36 @@ export default function LaporanTab({ toast, ns, go }: Props) {
   const lapVer = useLapVersion();
   const tf = usePhotoList(ns + "tfphotos");
 
-  useEffect(() => { setL((x) => ({ ...loadLaporan(), date: x.date })); setRekap(loadRekap()); loadLapImages(); setReady(true); }, []);
+  useEffect(() => { setL((x) => ({ ...loadLaporan(), date: x.date })); setRekap(loadRekap()); setReady(true); }, []);
   useEffect(() => { if (ready) saveLaporan(L); }, [L, ready]);
   const up = (p: Partial<Laporan>) => setL((x) => ({ ...x, ...p }));
 
-  // Foto dari form Harian (Dokumentasi, Daftar Hadir, Hygiene) digabung sesuai susunannya.
-  const dok = usePhotos("dok"), hadir = usePhotos("hadir"), hyg = usePhotos("hyg", "h");
-  const [auto, setAuto] = useState<{ dok?: Blob | null; hadir?: Blob | null; hyg?: Blob | null }>({});
+  // Foto form Harian (Dokumentasi, Daftar Hadir, Hygiene) masuk otomatis ke slot Laporan saat diisi, sesuai shift pada form.
+  // Slide Shift Malam menyala sendiri begitu form Malam (mulai pukul 17.00) terisi.
+  // Hari berganti (pukul 00.00): isian dan gambar dikosongkan, rekap briefing tetap.
   useEffect(() => {
-    let dead = false;
-    (async () => {
-      const [a, b, c] = await Promise.all([buildImage(dok.files, dok.lay), buildImage(hadir.files, hadir.lay), buildImage(hyg.files, hyg.lay)]).catch(() => [null, null, null] as (Blob | null)[]);
-      if (!dead) setAuto({ dok: a, hadir: b, hyg: c });
-    })();
-    return () => { dead = true; };
-  }, [dok.files, dok.lay, hadir.files, hadir.lay, hyg.files, hyg.lay]);
+    const off = onRollover(() => { setL(loadLaporan()); setRekap(loadRekap()); });
+    const chk = () => { if (!document.hidden) void rolloverLaporan(); };
+    const id = setInterval(chk, 60000);
+    document.addEventListener("visibilitychange", chk);
+    return () => { off(); clearInterval(id); document.removeEventListener("visibilitychange", chk); };
+  }, []);
+  const [imgReady, setImgReady] = useState(false);
+  useEffect(() => { loadLapImages().then(() => setImgReady(true)); }, []);
+  const seen = useRef<number | null>(null);
+  useEffect(() => {
+    if (!imgReady) return;
+    const at = (lapImage("dok-malam")?.at ?? 0) + (lapImage("hadir-malam")?.at ?? 0);
+    if (seen.current !== null && at > seen.current) setL((x) => (x.malam ? x : { ...x, malam: true }));
+    seen.current = at;
+  }, [lapVer, imgReady]);
 
   const blobs = useCallback((): Record<string, Blob | undefined> => ({
-    dok: auto.dok ?? undefined, hadir: auto.hadir ?? undefined, hyg: auto.hyg ?? undefined,
+    dok: lapImage("dok")?.blob, hadir: lapImage("hadir")?.blob, hyg: lapImage("hyg")?.blob,
     "dok-malam": lapImage("dok-malam")?.blob, "hadir-malam": lapImage("hadir-malam")?.blob,
     "org-Breakfast": lapImage("org-Breakfast")?.blob, "org-Lunch": lapImage("org-Lunch")?.blob, "org-Dinner": lapImage("org-Dinner")?.blob,
     kegiatan: lapImage("kegiatan")?.blob, warna: lapImage("warna")?.blob, before: lapImage("before")?.blob, after: lapImage("after")?.blob,
-  }), [auto]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows3 = useMemo(() => rekapWindow(rekap, L.date), [rekap, L.date]);
 
@@ -133,7 +141,6 @@ export default function LaporanTab({ toast, ns, go }: Props) {
     drawTfCollage(c, tf.items.map((p) => p.bmp), tf.items.map((p) => p.adj));
     return new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.9));
   };
-  const nFoto = (n: number) => (n ? `${n} foto` : "belum ada foto");
 
   return (
     <>
@@ -148,18 +155,16 @@ export default function LaporanTab({ toast, ns, go }: Props) {
 
       <section aria-labelledby="hv-l2">
         <h2 id="hv-l2">Slide 2 dan penutup · P5M &amp; presensi</h2>
-        <p className="hint" style={{ marginTop: 0 }}>Shift pagi: foto diambil otomatis dari form Harian. Slide penutup memakai foto dokumentasi yang sama.</p>
-        <ul className="hv-src">
-          <li><span>Dokumentasi briefing: <b>{nFoto(dok.files.length)}</b></span><button type="button" className="mini" onClick={() => go("dok")}>Isi</button></li>
-          <li><span>Daftar hadir (presensi): <b>{nFoto(hadir.files.length)}</b></span><button type="button" className="mini" onClick={() => go("hadir")}>Isi</button></li>
-        </ul>
+        <p className="hint" style={{ marginTop: 0 }}>Terisi otomatis dari form Harian (Dokumen dan Hadir) begitu fotonya dipasang. Form memakai shift sesuai jam: pukul 05.00–16.59 Pagi, mulai 17.00 Malam. Slide penutup memakai foto dokumentasi Shift Pagi.</p>
+        <Slot slot="dok" label="Dokumentasi briefing · Shift Pagi" toast={toast} form={() => go("dok")} />
+        <Slot slot="hadir" label="Daftar hadir (presensi) · Shift Pagi" toast={toast} form={() => go("hadir")} />
         {!L.malam && <div className="acts"><button type="button" onClick={() => up({ malam: true })}>+ Tambah Shift Malam (1 slide)</button></div>}
         {L.malam && (
           <div className="hv-malam">
             <div className="hv-head" style={{ marginTop: 4 }}><h3>Shift Malam</h3><button type="button" className="mini" onClick={() => up({ malam: false })}>Hapus slide malam</button></div>
-            <p className="hint" style={{ marginTop: 0 }}>Bentuknya sama dengan shift pagi: satu foto dokumentasi dan satu daftar hadir. Kalau baru saja diisi di form Harian, ketuk “Ambil dari form”.</p>
-            <Slot slot="dok-malam" label="Dokumentasi Shift Malam" toast={toast} extra={{ label: "Ambil dari form Dokumentasi", run: async () => { if (!auto.dok) toast("Form Dokumentasi masih kosong"); return auto.dok; } }} />
-            <Slot slot="hadir-malam" label="Daftar Hadir Shift Malam" toast={toast} extra={{ label: "Ambil dari form Daftar Hadir", run: async () => { if (!auto.hadir) toast("Form Daftar Hadir masih kosong"); return auto.hadir; } }} />
+            <p className="hint" style={{ marginTop: 0 }}>Bentuknya sama dengan shift pagi. Isi dari form Dokumen / Hadir dengan Shift “Malam” (otomatis kalau diisi mulai pukul 17.00).</p>
+            <Slot slot="dok-malam" label="Dokumentasi Shift Malam" toast={toast} form={() => go("dok")} />
+            <Slot slot="hadir-malam" label="Daftar Hadir Shift Malam" toast={toast} form={() => go("hadir")} />
           </div>
         )}
       </section>
@@ -191,7 +196,7 @@ export default function LaporanTab({ toast, ns, go }: Props) {
 
       <section aria-labelledby="hv-l4">
         <h2 id="hv-l4">Slide 4 · Daily Activity</h2>
-        <p className="hint" style={{ marginTop: 0 }}>Hygiene: <b>{nFoto(hyg.files.length)}</b> dari form Hygiene <button type="button" className="lnkb" onClick={() => go("hyg")}>Isi</button></p>
+        <Slot slot="hyg" label="Hygiene (dari form Hygiene)" toast={toast} form={() => go("hyg")} />
         <Slot slot="org-Breakfast" label="Organolpetik Breakfast" toast={toast} extra={{ label: "Ambil dari Test Food", run: tfBlob }} />
         <Slot slot="org-Lunch" label="Organolpetik Lunch" toast={toast} extra={{ label: "Ambil dari Test Food", run: tfBlob }} />
         <Slot slot="org-Dinner" label="Organolpetik Dinner" toast={toast} extra={{ label: "Ambil dari Test Food", run: tfBlob }} />

@@ -2,18 +2,29 @@
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent as RMouse } from "react";
 import { blobOf, drawTfCollage, tfCells } from "@/lib/canvas";
+import { LapSlot, lapImage, loadLapImages, setLapImage, useLapVersion } from "@/lib/laporanStore";
 import { usePhotoList } from "@/lib/photos";
 import { openWa, saveBlob, shareFiles } from "@/lib/share";
 import PhotoEdit from "./PhotoEdit";
 import { SortableList } from "./Sortable";
 
-export default function TfCollage({ text, date, toast, ns }: { text: string; date: string; toast: (m: string) => void; ns: string }) {
+// meal + lap: di Site BCP, kolase yang dikirim atau diunduh otomatis masuk ke Laporan (slide Daily Activity, Organolpetik <waktu makan>).
+export default function TfCollage({ text, date, toast, ns, meal }: { text: string; date: string; toast: (m: string) => void; ns: string; meal: string }) {
+  const org = ns === "" && ["Breakfast", "Lunch", "Dinner"].includes(meal) ? (`org-${meal}` as LapSlot) : null;
+  useLapVersion();
+  useEffect(() => { if (org) loadLapImages(); }, [org]);
+  const saved = org ? lapImage(org) : undefined;
   const ph = usePhotoList(ns + "tfphotos");
   const cv = useRef<HTMLCanvasElement>(null);
   const [edit, setEdit] = useState<string | null>(null); // id foto yang sedang diatur
   const n = ph.items.length;
   useEffect(() => { if (cv.current && n) drawTfCollage(cv.current, ph.items.map((p) => p.bmp), ph.items.map((p) => p.adj)); }, [ph.items, n]);
-  const file = async () => (cv.current ? new File([await blobOf(cv.current, "image/jpeg", 0.9)], `kolase-tesfood-${date}.jpg`, { type: "image/jpeg" }) : null);
+  const file = async () => {
+    if (!cv.current) return null;
+    const f = new File([await blobOf(cv.current, "image/jpeg", 0.9)], `kolase-tesfood-${date}.jpg`, { type: "image/jpeg" });
+    if (org) void setLapImage(org, f);   // tidak ditunggu supaya menu bagikan tetap terbuka dari ketukan
+    return f;
+  };
   const ei = ph.items.findIndex((p) => p.id === edit), ep = ei >= 0 ? ph.items[ei] : null, cell = ep ? tfCells(n).cells[ei] : null;
   // Ketuk kolase: buka pengaturan foto yang diketuk.
   const pick = (e: RMouse<HTMLCanvasElement>) => {
@@ -45,6 +56,7 @@ export default function TfCollage({ text, date, toast, ns }: { text: string; dat
         )}
       </SortableList>
       <canvas ref={cv} className="cvs tap" hidden={!n} onClick={pick} />
+      {org && <p className="hint">{saved ? `✓ Organolpetik ${meal} sudah ada di tab Laporan (${new Date(saved.at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}). Kirim atau unduh lagi untuk memperbarui.` : `Saat kolase dikirim atau diunduh, otomatis masuk ke tab Laporan (Organolpetik ${meal}).`}</p>}
       <div className="acts">
         <button type="button" disabled={!n} onClick={async () => { const f = await file(); if (f) { saveBlob(f, f.name); toast("Kolase disimpan"); } }}>Unduh kolase</button>
         <button type="button" className="p" onClick={async () => { if (!n) { openWa(text); return; } const f = await file(); if (f) await shareFiles([f], text, toast); }}>

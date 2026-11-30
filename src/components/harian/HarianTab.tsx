@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { FORMS, FormDef, FormId, FormVals, nowHM, shiftAt } from "@/lib/harian";
+import { FORMS, FormDef, FormId, FormVals, nowHM, photoId, shiftAt } from "@/lib/harian";
+import type { LapSlot } from "@/lib/laporanStore";
 import { todayStr } from "@/lib/text";
 import Briefing from "./Briefing";
 import PhotoReport from "./PhotoReport";
@@ -14,7 +15,15 @@ const initVals = (): Record<FormId, FormVals> => {
   return { hadir: { ...base }, dok: { ...base }, hyg: { ...base }, pack: { ...base } };
 };
 
-function PhotoForm({ def, v, set, toast }: { def: FormDef; v: FormVals; set: (p: Partial<FormVals>) => void; toast: (m: string) => void }) {
+// Slot Laporan yang diisi form ini (hanya Site BCP). Dokumentasi dan Daftar Hadir mengikuti pilihan Shift pada form.
+function lapSlotOf(id: FormId, shift: string, lap: boolean): LapSlot | undefined {
+  if (!lap) return undefined;
+  const malam = shift === "Malam";
+  return id === "dok" ? (malam ? "dok-malam" : "dok") : id === "hadir" ? (malam ? "hadir-malam" : "hadir") : id === "hyg" ? "hyg" : undefined;
+}
+
+function PhotoForm({ def, v, set, toast, lap }: { def: FormDef; v: FormVals; set: (p: Partial<FormVals>) => void; toast: (m: string) => void; lap: boolean }) {
+  const slot = lapSlotOf(def.id, v.shift, lap);
   return (
     <section aria-labelledby={"hv-" + def.id}>
       <h2 id={"hv-" + def.id}>{def.title}</h2>
@@ -28,12 +37,13 @@ function PhotoForm({ def, v, set, toast }: { def: FormDef; v: FormVals; set: (p:
         )}
         {def.fields.includes("time") && <div><label htmlFor={def.id + "-time"}>Pukul</label><input id={def.id + "-time"} type="time" value={v.time} onChange={(e) => set({ time: e.target.value })} /></div>}
       </div>
-      <PhotoReport id={def.id} defLay={def.lay} caption={def.cap(v)} toast={toast} />
+      <PhotoReport id={photoId(def.id, v.shift)} defLay={def.lay} caption={def.cap(v)} toast={toast} lapSlot={slot} />
+      {slot && <p className="hint">Gambar ini otomatis masuk ke tab Laporan{slot.endsWith("-malam") ? " (slide Shift Malam)" : ""}.</p>}
     </section>
   );
 }
 
-export default function HarianTab({ toast, sub }: { toast: (m: string) => void; sub: HarianSub }) {
+export default function HarianTab({ toast, sub, lap = false }: { toast: (m: string) => void; sub: HarianSub; lap?: boolean }) {
   const [vals, setVals] = useState<Record<FormId, FormVals>>(initVals);
   // Shift dan jam Packmeal mengikuti jam perangkat sampai diubah sendiri.
   const [manual, setManual] = useState<{ shift: boolean; time: boolean }>({ shift: false, time: false });
@@ -64,7 +74,7 @@ export default function HarianTab({ toast, sub }: { toast: (m: string) => void; 
   return (
     <>
       {sub === "dsb" && <Briefing toast={toast} />}
-      {def && <PhotoForm key={def.id} def={def} v={vals[def.id]} set={set(def.id)} toast={toast} />}
+      {def && <PhotoForm key={def.id} def={def} v={vals[def.id]} set={set(def.id)} toast={toast} lap={lap} />}
       {sub === "pack" && manual.time && (
         <button type="button" className="lnkb" onClick={() => { setManual((m) => ({ ...m, time: false })); setVals((x) => ({ ...x, pack: { ...x.pack, time: nowHM() } })); }}>↻ Kembali ke jam realtime</button>
       )}

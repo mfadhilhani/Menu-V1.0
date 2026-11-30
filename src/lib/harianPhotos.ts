@@ -55,6 +55,11 @@ export function movePhoto(id: string, i: number) {
   const fs = get(id).files.slice(); if (i < 1 || i >= fs.length) return;
   [fs[i - 1], fs[i]] = [fs[i], fs[i - 1]]; put(id, { files: fs });
 }
+// Pergantian hari: semua foto form Harian dibuang.
+export function clearAllPhotos() {
+  sets.forEach((s) => s.files.forEach(release));
+  sets.clear(); emit();
+}
 export const setLay = (id: string, lay: Lay) => put(id, { lay });
 export const markSent = (id: string, sent = true) => put(id, { sent });
 // Hasil scan menjadi Foto 1; hasil scan sebelumnya (nama berawalan "scan-") diganti.

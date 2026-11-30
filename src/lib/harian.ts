@@ -11,6 +11,9 @@ export const nowHM = () => { const d = new Date(); return `${pad(d.getHours())}:
 export const shiftAt = (h: number) => (h >= 5 && h < 17 ? "Pagi" : "Malam");
 
 export type FormId = "hadir" | "dok" | "hyg" | "pack";
+// Foto Dokumentasi dan Daftar Hadir disimpan terpisah per shift, jadi isian jam 18.00 ke atas (Malam) tidak bercampur
+// dengan foto Pagi dan masuk ke slide Shift Malam di Laporan.
+export const photoId = (id: FormId, shift: string) => ((id === "dok" || id === "hadir") && shift === "Malam" ? id + "-malam" : id);
 export type FormVals = { date: string; site: string; shift: string; time: string };
 export type FormDef = { id: FormId; nav: string; title: string; fields: ("date" | "site" | "shift" | "time")[]; lay: Lay; cap: (v: FormVals) => string };
 const site = (v: FormVals) => v.site.trim() || "BCP";

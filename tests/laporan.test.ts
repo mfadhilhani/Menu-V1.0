@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import JSZip from "jszip";
-import { briefToRekap, buildSlides, daysInMonth, defaultLaporan, fit, IMG, jmlText, laporanName, periode, rekapName, rekapRows, rekapWindow, sanitizeLaporan, sanitizeRekap, tglPanjang, type Box, type Dims, type El } from "@/lib/laporan";
+import { briefToRekap, buildSlides, dailyLaporan, daysInMonth, defaultLaporan, fit, IMG, jmlText, laporanName, periode, rekapName, rekapRows, rekapWindow, sanitizeLaporan, sanitizeRekap, tglPanjang, type Box, type Dims, type El } from "@/lib/laporan";
 import { makePdf } from "@/lib/pdf";
 import { makeXlsx, XS } from "@/lib/xlsx";
 
@@ -142,4 +142,16 @@ test("nama berkas: Safety Daily Report DPS <tanggal> dan Summary Briefing <bulan
   assert.equal(laporanName("2026-11-01"), "Safety Daily Report DPS 01 November 2026");
   assert.equal(laporanName("2026-12-14"), "Safety Daily Report DPS 14 Desember 2026");
   assert.equal(rekapName("2026-11-14"), "Summary Briefing November 26");
+});
+
+test("dailyLaporan: hari baru mengosongkan isian harian, data tetap dibawa", () => {
+  const prev = { ...L(), malam: true, pengawas: "Budi", temuan: "x", tindakan: "y", jenis: "positif" as const, status: "Open" as const,
+    safe: { day: "600", hours: "18000", lti: "Never" }, observer: "Rina", kegiatan: { on: true, judul: "Kerja bakti" } };
+  const n = dailyLaporan(prev, "2026-11-02");
+  assert.equal(n.date, "2026-11-02");
+  assert.equal(n.malam, false);
+  assert.equal(n.pengawas, ""); assert.equal(n.temuan, ""); assert.equal(n.tindakan, "");
+  assert.equal(n.jenis, "negatif"); assert.equal(n.status, "Close");
+  assert.equal(n.kegiatan.on, false); assert.equal(n.kegiatan.judul, "Kerja bakti");
+  assert.deepEqual(n.safe, prev.safe); assert.equal(n.observer, "Rina");
 });
