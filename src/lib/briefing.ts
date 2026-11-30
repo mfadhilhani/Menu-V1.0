@@ -1,0 +1,167 @@
+// Daily Safety Briefing: data pilihan (dari Rekap Daily Safety Briefing DPS) dan penyusun teksnya.
+// Murni (tanpa React/DOM) supaya bisa diuji langsung.
+import { dateParts, todayStr } from "./text";
+
+// Dua materi ini selalu jadi isian awal; sisanya dipilih dari daftar atau diketik sendiri.
+export const MATERI_UTAMA = ["Pembacaan Golden Rules", "Review Planning kerja"];
+export const MATERI_LIST = [
+  ...MATERI_UTAMA,
+  "Review kegiatan operasional seluruh departemen (All Department)",
+  "Planning kerja Housekeeping & Laundry",
+  "Meeting Plan Menu",
+  "Kewajiban pelaksanaan P5M/Briefing sebelum memulai pekerjaan",
+  "Waspada ISPA (Infeksi Saluran Pernapasan Akut)",
+  "Persiapan Rapat Kerja (Rakers)",
+  "Partisipasi dan keikutsertaan dalam lomba KPC",
+  "Penerapan 5R di lingkungan kerja",
+  "Pencegahan kontaminasi silang saat cleaning",
+  "Pengelolaan lalu lintas di area tambang",
+  "Kegiatan Operasi Semut",
+  "Ergonomi di tempat kerja",
+  "Menjaga keselamatan di luar jam kerja",
+  "Memastikan kebersihan peralatan makan",
+];
+
+export type Tim = { id: string; nama: string; judul: string; alasan: string[] };
+// nama = label di tombol; judul = tulisan di laporan.
+export const TIMS: Tim[] = [
+  { id: "all", nama: "All Dept", judul: "All Dept", alasan: [
+    "Memastikan seluruh karyawan dalam kondisi fit to work sebelum memulai pekerjaan",
+    "Tidak merokok di area yang dilarang",
+    "Saling menjaga dan merawat fasilitas perusahaan",
+    "Menerapkan komunikasi dua arah untuk mencegah kesalahpahaman dalam pekerjaan",
+    "Menggunakan APD sesuai dengan jenis pekerjaan",
+    "Menciptakan lingkungan kerja yang aman, bersih, nyaman, dan kondusif",
+  ] },
+  { id: "kitchen", nama: "Kitchen", judul: "Tim Kitchen / Dapur", alasan: [
+    "Mencuci tangan sebelum memulai pekerjaan dan menggunakan APD saat memasuki area dapur",
+    "Memastikan seluruh peralatan kerja aman digunakan dan berfungsi dengan baik",
+    "Memastikan area kerja aman, bersih, serta lantai tidak licin",
+    "Memastikan kabel listrik pada mesin tidak mengalami kerusakan",
+    "Mengoperasikan mesin dengan kondisi tangan kering/tidak basah",
+    "Tidak mengisi jar blender secara berlebihan (overload)",
+    "Menggunakan sarung tangan saat menangani bahan makanan",
+    "Menutup bahan makanan mentah dan makanan matang untuk mencegah kontaminasi",
+    "Memastikan tidak terjadi kontaminasi silang selama proses pengolahan makanan",
+    "Memastikan kondisi sayuran dan bahan makanan dalam keadaan baik",
+    "Memastikan penggunaan pisau dilakukan dengan aman",
+    "Memastikan tidak terdapat sudut meja yang tajam dan berpotensi menyebabkan cedera",
+    "Memeriksa suhu makanan setelah proses memasak",
+    "Melakukan pembersihan area dan peralatan kerja setelah pekerjaan selesai",
+    "Memastikan tidak terdapat komplain selama kegiatan operasional",
+  ] },
+  { id: "maintenance", nama: "Maintenance", judul: "Tim Maintenance", alasan: [
+    "Memastikan karyawan dalam kondisi fit to work dan mendapatkan waktu istirahat yang cukup",
+    "Melakukan observasi area kerja sebelum memulai pekerjaan",
+    "Memastikan peralatan kerja aman digunakan dan berfungsi dengan baik",
+    "Mengikuti SOP dan memastikan izin kerja telah dipenuhi",
+    "Memastikan area kerja dalam kondisi aman dan bersih",
+    "Mengisi checklist kebersihan sesuai ketentuan",
+    "Menggunakan APD sesuai dengan jenis dan risiko pekerjaan",
+    "Mematikan serta mengunci sumber energi sebelum melakukan pekerjaan melalui penerapan LOTO (Lock Out Tag Out)",
+  ] },
+  { id: "driver", nama: "Driver", judul: "Tim Driver", alasan: [
+    "Melakukan pemeriksaan P2H (Pemeriksaan dan Perawatan Harian) sebelum mengoperasikan kendaraan",
+    "Menerapkan prinsip As You Go",
+    "Tidak membawa rokok ke dalam area tambang",
+    "Menerapkan perilaku keselamatan selama berkendara",
+    "Menciptakan komunikasi dua arah",
+    "Menjaga jarak aman antarunit kendaraan",
+    "Mematuhi batas kecepatan yang telah ditentukan",
+    "Tetap fokus dan berkonsentrasi saat mengemudi",
+  ] },
+  { id: "bakery", nama: "Bakery", judul: "Tim Bakery", alasan: [
+    "Mencuci tangan sebelum memulai pekerjaan",
+    "Menggunakan APD sesuai ketentuan",
+    "Memastikan oven dan mixer tidak mengalami kerusakan serta aman digunakan",
+    "Memastikan area kerja bebas dari potensi bahaya",
+    "Memastikan lantai dalam kondisi kering dan tidak licin",
+    "Mencuci seluruh bahan makanan sebelum diolah",
+    "Melakukan proses memasak sesuai prosedur",
+    "Melakukan test food terhadap makanan sebelum disajikan",
+    "Menutup makanan matang untuk menjaga kebersihan dan mencegah kontaminasi",
+    "Memberikan label atau kode produksi pada bahan makanan dan makanan matang",
+  ] },
+  { id: "waitress", nama: "Waitress", judul: "Tim Waitress", alasan: [
+    "Memastikan karyawan dalam kondisi fit to work dan mendapatkan waktu istirahat yang cukup",
+    "Melakukan observasi area kerja sebelum memulai pekerjaan",
+    "Mencuci tangan sebelum bekerja",
+    "Memastikan tidak ada makanan yang tertinggal setelah kegiatan pelayanan",
+    "Menggunakan APD sesuai dengan ketentuan pekerjaan",
+  ] },
+];
+export const timById = (id: string) => TIMS.find((t) => t.id === id);
+
+export type Brief = {
+  date: string; lok: string; fas: string; tim: string; rev: string; plan: string; jml: string; gr: string;
+  materi: string[];                       // materi terpilih, berurutan
+  teams: string[];                        // id tim terpilih, berurutan
+  alasan: Record<string, string[]>;       // id tim -> poin alasan terpilih
+  custom: { materi: string[]; alasan: Record<string, string[]> };  // pilihan yang diketik sendiri (tersimpan untuk dipakai lagi)
+};
+
+export const defaultBrief = (): Brief => ({
+  date: todayStr(), lok: "BCP", fas: "SPV & HSE", tim: "Muhammad Fadhil Hani", rev: "Aman",
+  plan: "Continue kegiatan operasional All Dept & closing temuan inspeksi internal", jml: "", gr: "Kami bisa, Yakin bisa, Harus bisa",
+  materi: [...MATERI_UTAMA], teams: ["all"], alasan: { all: [...TIMS[0].alasan] }, custom: { materi: [], alasan: {} },
+});
+
+// Semua poin yang bisa dipilih untuk tim ini: bawaan + yang diketik sendiri.
+export const poinTim = (b: Pick<Brief, "custom">, id: string) => [...(timById(id)?.alasan ?? []), ...(b.custom.alasan[id] ?? [])];
+export const daftarMateri = (b: Pick<Brief, "custom">) => [...MATERI_LIST, ...b.custom.materi.filter((m) => !MATERI_LIST.includes(m))];
+
+const clean = (s: string) => s.replace(/\s+/g, " ").trim();
+const strs = (v: unknown, max = 60): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").map(clean).filter(Boolean).slice(0, max) : []);
+
+// Memeriksa data dari localStorage (bisa rusak atau dari versi lama) dan mengisi yang kurang dengan nilai bawaan.
+export function sanitizeBrief(raw: unknown): Brief {
+  const d = defaultBrief();
+  if (!raw || typeof raw !== "object") return d;
+  const r = raw as Record<string, unknown>;
+  const str = (k: keyof Brief, max = 200) => (typeof r[k] === "string" ? (r[k] as string).slice(0, max) : (d[k] as string));
+  const teams = strs(r.teams, 10).filter((id) => timById(id));
+  const al: Record<string, string[]> = {};
+  const ra = r.alasan && typeof r.alasan === "object" ? (r.alasan as Record<string, unknown>) : {};
+  teams.forEach((id) => { al[id] = strs(ra[id]); });
+  const cu = r.custom && typeof r.custom === "object" ? (r.custom as Record<string, unknown>) : {};
+  const cal: Record<string, string[]> = {};
+  const rca = cu.alasan && typeof cu.alasan === "object" ? (cu.alasan as Record<string, unknown>) : {};
+  TIMS.forEach((t) => { const l = strs(rca[t.id], 30); if (l.length) cal[t.id] = l; });
+  const date = typeof r.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : d.date;
+  return {
+    // Tanggal dari hari lalu diganti hari ini; pilihan materi dan alasan tetap dipakai.
+    date: date < d.date ? d.date : date,
+    lok: str("lok", 60), fas: str("fas", 80), tim: str("tim", 80), rev: str("rev", 60), plan: str("plan", 300), jml: str("jml", 6).replace(/\D/g, ""), gr: str("gr", 200),
+    materi: Array.isArray(r.materi) ? strs(r.materi) : d.materi, teams: Array.isArray(r.teams) ? teams : d.teams,
+    alasan: Array.isArray(r.teams) ? al : d.alasan, custom: { materi: strs(cu.materi, 30), alasan: cal },
+  };
+}
+
+export function briefingText(b: Brief): string {
+  const p = dateParts(b.date), v = (s: string) => s.trim();
+  const materi = b.materi.map((t, i) => `${i + 1}. ${t}`).join("\n");
+  const grup = b.teams.map((id) => {
+    const t = timById(id), pts = (b.alasan[id] ?? []).filter(Boolean);
+    return t ? [t.judul, ...pts.map((x) => "* " + x)].join("\n") : "";
+  }).filter(Boolean);
+  return `Daily Safety Briefing DPS
+Hari : ${p.hari}
+Tanggal : ${p.d} ${p.m} ${p.y}
+Lokasi : ${v(b.lok)}
+Fasilitator : ${v(b.fas)}
+Tim Safety : ${v(b.tim)}
+
+Materi Pembahasan
+${materi || "-"}
+
+Review kerja : ${v(b.rev)}
+Alasan :
+${grup.join("\n\n") || "-"}
+
+Plan kerja hari ini : ${v(b.plan)}
+
+Jumlah peserta : ${v(b.jml) || ".."} orang
+
+Golden Rules DPS
+"${v(b.gr)}"`;
+}

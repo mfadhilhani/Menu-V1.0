@@ -26,3 +26,15 @@ export async function shareFiles(files: File[], text: string, toast: (m: string)
   files.forEach((f) => saveBlob(f, f.name));
   toast("Gambar disimpan" + (copied ? " dan teks disalin" : "") + ". Di WhatsApp: lampirkan gambar, lalu tempel teks di keterangan.");
 }
+// Kirim satu gambar + keterangan. true = dikirim atau dialihkan ke WhatsApp, false = dibatalkan pengguna.
+export async function sendImage(blob: Blob, name: string, text: string, toast: (m: string) => void) {
+  const file = new File([blob], name, { type: blob.type || "image/jpeg" });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text }); return true; }
+  } catch (e) { if ((e as Error).name === "AbortError") return false; }
+  saveBlob(blob, name);
+  await copyText(text);
+  toast("Gambar diunduh dan keterangan disalin. Buka WhatsApp, lampirkan gambar, lalu tempel keterangan.");
+  openWa(text);
+  return true;
+}

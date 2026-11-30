@@ -13,7 +13,7 @@ export const DEFAULT_PREFS: Prefs = { site: DEFAULT_SITE, sxi: "", tab: "tf", sy
 
 const read = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
 const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
-const TABS = ["tf", "kal", "his"];
+const TABS = ["tf", "kal", "his", "har", "trm", "scn"];
 
 // Isian awal untuk suatu site. Site lain tidak mewarisi "DH BCP" dan "Camp Pelangi".
 export function initState(site: string, sxi: string): State {

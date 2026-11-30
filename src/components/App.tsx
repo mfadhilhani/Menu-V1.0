@@ -15,10 +15,15 @@ import KaloriTab from "./KaloriTab";
 import Login from "./Login";
 import PhotoLibSection from "./PhotoLibSection";
 import RiwayatTab from "./RiwayatTab";
+import HarianTab, { HarianSub, loadSub } from "./harian/HarianTab";
+import ScanTab from "./harian/ScanTab";
+import TerimaTab from "./harian/TerimaTab";
 import TestFoodTab from "./TestFoodTab";
 import { SyncMeta, useDraftSync } from "./useDraftSync";
 
-const TABS: [State["tab"], string, string][] = [["tf", "Test Food", "📝"], ["kal", "Menu & Kalori", "🍽️"], ["his", "Riwayat", "📚"]];
+const TABS: [State["tab"], string, string][] = [["tf", "Test Food", "📝"], ["kal", "Menu", "🍽️"], ["har", "Harian", "📋"], ["trm", "Terima", "🚚"], ["scn", "Scan", "📷"], ["his", "Riwayat", "📚"]];
+// Tab yang tidak memakai Info umum dan status sinkron menu (laporan harian punya isian sendiri).
+const HARIAN_TABS: State["tab"][] = ["har", "trm", "scn"];
 
 export default function App() {
   const { authed, mock, loadError, reload, foods } = useFoods();
@@ -29,6 +34,7 @@ export default function App() {
   const [ask, setAsk] = useState<Ask | null>(null);
   const [adding, setAdding] = useState(false);   // sedang mengetik nama site baru
   const [newSite, setNewSite] = useState("");
+  const [hSub, setHSub] = useState<HarianSub>("dsb");   // bagian yang dibuka di tab Harian
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const day = useRef(workDay());                 // hari kerja draf ini (berganti pukul 00.00)
   const meta = useRef<SyncMeta>({ ver: 0, base: "" });
@@ -45,6 +51,7 @@ export default function App() {
     setPrefs(p);
     setS(d.state);
     setAdding(p.site === "__x" && !p.sxi.trim());
+    setHSub(loadSub());
     setLoaded(true);
   }, []);
   // Simpan isian ke perangkat ini (per site) setiap berubah, dan langsung saat tab disembunyikan/ditutup.
@@ -237,6 +244,7 @@ export default function App() {
     actions: [{ label: "Ya, kosongkan", kind: "d", run: doReset }],
   });
 
+  const harian = HARIAN_TABS.includes(s.tab);
   const p = dateParts(s.dt, true);
   const summary = `${s.meal} · ${p.hari}, ${pad(p.d)} ${p.m.slice(0, 3)} · Site ${name} · ${s.jn.trim() || "-"}`;
   const siteVal = adding ? "__new" : s.site === "__x" ? "x:" + s.sxi : DEFAULT_SITE;
@@ -280,6 +288,8 @@ export default function App() {
         {authed === false && <Login />}
         {authed && (
           <>
+            {!harian && (
+              <>
             <div className="statbar">
               <span className="chip site">Site {name}</span>
               <span className={"chip sync " + syncCls} role="status">{syncText}</span>
@@ -295,6 +305,7 @@ export default function App() {
                   <li><b>Cek Info umum</b>: site, waktu makan, tanggal, jenis menu. Isian tersimpan otomatis.</li>
                   <li><b>Test Food</b>: ketik nama menu (saran muncul saat mengetik), pilih nilai 1-5, lalu salin atau kirim ke WhatsApp.</li>
                   <li><b>Menu &amp; Kalori</b> (Breakfast dan Dinner): menu yang sama sudah terisi. Tambah foto untuk poster, kolase kode warna, dan video TV.</li>
+                  <li><b>Harian</b>: Briefing (pilih materi dan alasan per tim), Daftar Hadir, Dokumentasi, Hygiene, Packmeal. <b>Terima</b>: penerimaan barang. <b>Scan</b>: luruskan foto dokumen.</li>
                   <li><b>Riwayat</b>: periksa dan betulkan kalori, ikon, dan deskripsi makanan; lihat dan hapus simpanan foto menu.</li>
                 </ol>
                 <p className="hint">Isian tersinkron ke perangkat lain pada site yang sama. Tombol “Sinkron” di atas untuk mematikannya (simpan di perangkat ini saja).</p>
@@ -370,6 +381,8 @@ export default function App() {
                 </div>
               )}
             </section>
+              </>
+            )}
             {s.tab === "tf" && <TestFoodTab s={s} up={up} setList={setList} sync={sync} copy={copy} wa={wa} toast={toast} ns={ns} />}
             {s.tab === "kal" && <KaloriTab s={s} up={up} setRows={setRows} setSlots={setSlots} sync={sync} copy={copy} wa={wa} toast={toast} ns={ns} brand={brand} confirm={setAsk} />}
             {s.tab === "his" && (
@@ -381,6 +394,9 @@ export default function App() {
                 <PhotoLibSection toast={toast} confirm={setAsk} />
               </>
             )}
+            <div hidden={s.tab !== "har"}><HarianTab toast={toast} sub={hSub} setSub={setHSub} /></div>
+            <div hidden={s.tab !== "trm"}><TerimaTab toast={toast} /></div>
+            <div hidden={s.tab !== "scn"}><ScanTab toast={toast} openForm={(id) => { setHSub(id); up({ tab: "har" }); window.scrollTo({ top: 0 }); }} /></div>
           </>
         )}
       </main>

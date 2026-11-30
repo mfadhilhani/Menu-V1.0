@@ -1,0 +1,87 @@
+"use client";
+// Foto untuk form berfoto (Daftar Hadir, Dokumentasi, Hygiene, Packmeal, Penerimaan). Disimpan di memori halaman,
+// bukan di komponen, jadi tidak hilang saat pindah tab. Hasil Scan juga bisa dititipkan ke form tujuan lewat sini.
+import { useSyncExternalStore } from "react";
+
+export type Lay = "v" | "h" | "g";
+export type PhotoSet = { files: File[]; lay: Lay; sent: boolean };
+const EMPTY: PhotoSet = { files: [], lay: "v", sent: false };
+const sets = new Map<string, PhotoSet>();
+const subs = new Set<() => void>();
+let ver = 0;
+const emit = () => { ver++; subs.forEach((f) => f()); };
+const get = (id: string) => sets.get(id) ?? EMPTY;
+const put = (id: string, p: Partial<PhotoSet>) => { sets.set(id, { ...get(id), ...p }); emit(); };
+
+const bmp = new WeakMap<File, ImageBitmap | HTMLCanvasElement>();
+const urls = new WeakMap<File, string>();
+export const fileUrl = (f: File) => { let u = urls.get(f); if (!u) { u = URL.createObjectURL(f); urls.set(f, u); } return u; };
+function release(f: File) {
+  const u = urls.get(f); if (u) URL.revokeObjectURL(u); urls.delete(f);
+  const b = bmp.get(f); if (b && "close" in b) b.close(); bmp.delete(f);
+}
+async function drawable(f: File) {
+  const hit = bmp.get(f); if (hit) return hit;
+  let b: ImageBitmap | HTMLCanvasElement = await createImageBitmap(f);
+  const m = Math.max(b.width, b.height);
+  if (m > 1600) {
+    const s = 1600 / m, c = document.createElement("canvas");
+    c.width = Math.round(b.width * s); c.height = Math.round(b.height * s);
+    c.getContext("2d")!.drawImage(b, 0, 0, c.width, c.height); (b as ImageBitmap).close(); b = c;
+  }
+  bmp.set(f, b); return b;
+}
+
+export const usePhotos = (id: string, lay: Lay = "v"): PhotoSet => {
+  const s = useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb); }; }, () => get(id), () => EMPTY);
+  return s === EMPTY ? { ...EMPTY, lay } : s;
+};
+const sub = (cb: () => void) => { subs.add(cb); return () => { subs.delete(cb); }; };
+// Dipakai komponen yang perlu tampil ulang setiap ada foto berubah di form mana pun (mis. tombol "Kirim berikutnya").
+export const usePhotoVersion = () => useSyncExternalStore(sub, () => ver, () => 0);
+export const peekPhotos = (id: string) => get(id);
+export const photoCount = (id: string) => get(id).files.length;
+export function addPhotos(id: string, fs: Iterable<File>, defLay: Lay = "v") {
+  const add = [...fs].filter((f) => f.type.startsWith("image/"));
+  if (!add.length) return;
+  const cur = sets.get(id);
+  sets.set(id, { files: [...(cur?.files ?? []), ...add], lay: cur?.lay ?? defLay, sent: false }); emit();
+}
+export function removePhoto(id: string, i: number) {
+  const s = get(id), f = s.files[i]; if (!f) return;
+  release(f); put(id, { files: s.files.filter((_, k) => k !== i), sent: false });
+}
+export function movePhoto(id: string, i: number) {
+  const fs = get(id).files.slice(); if (i < 1 || i >= fs.length) return;
+  [fs[i - 1], fs[i]] = [fs[i], fs[i - 1]]; put(id, { files: fs });
+}
+export const setLay = (id: string, lay: Lay) => put(id, { lay });
+export const markSent = (id: string, sent = true) => put(id, { sent });
+// Hasil scan menjadi Foto 1; hasil scan sebelumnya (nama berawalan "scan-") diganti.
+export function setScan(id: string, f: File, defLay: Lay = "v") {
+  const s = get(id), keep = s.files.filter((x) => { if (x.name.startsWith("scan-")) { release(x); return false; } return true; });
+  sets.set(id, { files: [f, ...keep], lay: sets.get(id)?.lay ?? defLay, sent: false }); emit();
+}
+
+// Susun semua foto jadi satu gambar JPEG: atas-bawah, berjajar, atau kolase 2 kolom.
+export async function buildImage(files: File[], lay: Lay): Promise<Blob | null> {
+  if (!files.length) return null;
+  const im = await Promise.all(files.map(drawable)), G = 8;
+  let W = 0, H = 0; const pos: [number, number, number, number][] = [];
+  if (lay === "g") {
+    const cw = 540, n = im.length; W = cw * 2 + G; H = Math.ceil(n / 2) * (cw + G) - G;
+    im.forEach((_, i) => pos.push([(i % 2) * (cw + G), (i >> 1) * (cw + G), i === n - 1 && i % 2 === 0 ? W : cw, cw]));
+  } else if (lay === "v") {
+    W = 1080; let y = 0; im.forEach((i) => { const x = Math.round((i.height * W) / i.width); pos.push([0, y, W, x]); y += x + G; }); H = y - G;
+  } else {
+    H = 1080; let x = 0; im.forEach((i) => { const w = Math.round((i.width * H) / i.height); pos.push([x, 0, w, H]); x += w + G; }); W = x - G;
+  }
+  const k = Math.min(1, Math.sqrt(16e6 / (W * H))), c = document.createElement("canvas");
+  c.width = Math.round(W * k); c.height = Math.round(H * k);
+  const x = c.getContext("2d")!; x.scale(k, k); x.fillStyle = "#fff"; x.fillRect(0, 0, W, H);
+  im.forEach((i, j) => {
+    const [dx, dy, dw, dh] = pos[j], s = Math.max(dw / i.width, dh / i.height), sw = dw / s, sh = dh / s;
+    x.drawImage(i, (i.width - sw) / 2, (i.height - sh) / 2, sw, sh, dx, dy, dw, dh);
+  });
+  return new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
+}

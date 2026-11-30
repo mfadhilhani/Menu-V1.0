@@ -1,4 +1,5 @@
 // Penyusun teks laporan (port dari versi HTML).
+import { siteLabel } from "./site";
 import { dateParts, fmt, icon, num, pad, siteKeyOf, toTitle } from "./text";
 
 // k = keterangan bebas (format lama, mis. "Ok"); sc = nilai 1-5 (format baru, bawaan 5).
@@ -16,7 +17,7 @@ export type Sync = {
   kkal: (sid: string, v: string) => void;
 };
 export type State = {
-  tab: "tf" | "kal" | "his";
+  tab: "tf" | "kal" | "his" | "har" | "trm" | "scn";
   pukul: boolean; jam: string; zona: string;
   mealAuto: boolean; jn: string; live: boolean; liveMenu: string; dt: string; meal: string; site: string; sxi: string; ks: string;
   ksite: string; camp: string; rule: boolean;
@@ -38,6 +39,9 @@ export const LIMIT = 1800;
 const EXC = /sambal|sambel|kerupuk|krupuk/i;
 
 export const siteName = (s: State) => (s.site === "__x" ? s.sxi.trim() || "-" : s.site);
+// "Site BCP"; nama yang sudah berawalan "Site" tidak digandakan; site Lainnya yang belum diberi nama tidak ditulis ("Site -").
+const siteText = (s: State, kata = "Site") => siteLabel(s.site === "__x" ? s.sxi : s.site, kata);
+const withSite = (head: string, t: string) => (t ? `${head} ${t}` : head);
 // Kunci site ("" kalau site Lainnya belum diberi nama). Site bawaan (BCP) memakai desain poster asli.
 export const siteKey = (s: Pick<State, "site" | "sxi">) => siteKeyOf(s.site === "__x" ? s.sxi : s.site);
 export const isDefaultSite = (s: Pick<State, "site" | "sxi">) => siteKey(s) === siteKeyOf(DEFAULT_SITE);
@@ -68,7 +72,7 @@ function extras(s: State, fn: (arr: TF[], always: boolean) => string) {
 }
 function testFoodV1(s: State) {
   const live = liveText(s);
-  const t = `*${("Test Food Menu " + s.jn.trim()).trim()}*\n${live ? `*Live Cooking : ${live}*\n` : ""}*${dateText(s)}*${pukulText(s) ? `\n*Pukul : ${pukulText(s)}*` : ""}\n\n*Menu ${s.meal} Site ${siteName(s)}*\n${lines(cur(s).menu, true)}`;
+  const t = `*${("Test Food Menu " + s.jn.trim()).trim()}*\n${live ? `*Live Cooking : ${live}*\n` : ""}*${dateText(s)}*${pukulText(s) ? `\n*Pukul : ${pukulText(s)}*` : ""}\n\n*${withSite("Menu " + s.meal, siteText(s))}*\n${lines(cur(s).menu, true)}`;
   return `${t}${extras(s, lines)}\n\n*Kesimpulan :*\n${s.ks.trim()}`;
 }
 // Format baru (bawaan): nilai 1-5 per menu, keterangan nilai, lalu kesimpulan satu baris.
@@ -76,7 +80,7 @@ function testFoodV1(s: State) {
 function testFoodV2(s: State) {
   const live = liveText(s), jn = s.jn.trim();
   const judul = "Test Food Menu" + (jn && jn.toLowerCase() !== "reguler" ? ` ${jn}` : "");
-  const t = `*${judul}*\n${live ? `*Live Cooking : ${live}*\n` : ""}*${dateText(s, true)}*${pukulText(s) ? `\n*Pukul : ${pukulText(s)}*` : ""}\n\n*Menu ${s.meal} Site ${siteName(s)}*\n${lines2(cur(s).menu, true)}`;
+  const t = `*${judul}*\n${live ? `*Live Cooking : ${live}*\n` : ""}*${dateText(s, true)}*${pukulText(s) ? `\n*Pukul : ${pukulText(s)}*` : ""}\n\n*${withSite("Menu " + s.meal, siteText(s))}*\n${lines2(cur(s).menu, true)}`;
   const ket = "Ket:\n" + SKOR.map(([n, l]) => `* ${n} : ${l}`).join("\n");
   return `${t}${extras(s, lines2)}\n\n${ket}\n\nKesimpulan : ${s.ks.trim()}`;
 }
@@ -110,5 +114,5 @@ export function kaloriReport(s: State) {
 }
 export function warnaMessage(s: State) {
   const p = dateParts(s.dt);
-  return `Kode warna makanan ${s.meal} site ${siteName(s)}\n${p.hari}, ${pad(p.d)} ${p.m} ${p.y}`;
+  return `${withSite("Kode warna makanan " + s.meal, siteText(s, "site"))}\n${p.hari}, ${pad(p.d)} ${p.m} ${p.y}`;
 }
