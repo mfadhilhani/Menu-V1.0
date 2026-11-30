@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { acakPoin, asalPoin, Brief, briefingText, daftarMateri, defaultBrief, headerAlasan, limitAlasan, MATERI_UTAMA, poolAlasan, sanitizeBrief, selaraskan, TIMS } from "@/lib/briefing";
+import { recordBriefing } from "@/lib/laporanStore";
 import { copyText, openWa } from "@/lib/share";
 import { dateParts } from "@/lib/text";
 
@@ -21,7 +22,7 @@ export default function Briefing({ toast }: { toast: (m: string) => void }) {
   const ownRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { try { setB(sanitizeBrief(JSON.parse(localStorage.getItem(KEY) || "null"))); } catch { /* pakai bawaan */ } setReady(true); }, []);
-  useEffect(() => { if (ready) try { localStorage.setItem(KEY, JSON.stringify(b)); } catch { /* penyimpanan penuh */ } }, [b, ready]);
+  useEffect(() => { if (ready) try { localStorage.setItem(KEY, JSON.stringify(b)); recordBriefing(b); } catch { /* penyimpanan penuh */ } }, [b, ready]);
 
   const up = (p: Partial<Brief>) => { setB((x) => ({ ...x, ...p })); setManual(null); };
   const text = useMemo(() => briefingText(b), [b]);

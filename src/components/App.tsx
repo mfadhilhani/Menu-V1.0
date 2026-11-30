@@ -15,15 +15,31 @@ import KaloriTab from "./KaloriTab";
 import Login from "./Login";
 import PhotoLibSection from "./PhotoLibSection";
 import RiwayatTab from "./RiwayatTab";
-import HarianTab, { HarianSub, loadSub } from "./harian/HarianTab";
+import HarianTab, { HarianSub, loadSub, saveSub } from "./harian/HarianTab";
+import LaporanTab from "./harian/LaporanTab";
 import ScanTab from "./harian/ScanTab";
 import TerimaTab from "./harian/TerimaTab";
 import TestFoodTab from "./TestFoodTab";
 import { SyncMeta, useDraftSync } from "./useDraftSync";
 
-const TABS: [State["tab"], string, string][] = [["tf", "Test Food", "📝"], ["kal", "Menu", "🍽️"], ["har", "Harian", "📋"], ["trm", "Terima", "🚚"], ["scn", "Scan", "📷"], ["his", "Riwayat", "📚"]];
+type Tab = State["tab"];
+// Navigasi dua tingkat: bar bawah (3 kelompok) dan deretan tombol kecil di dalam kelompok.
+const GROUPS: { id: string; label: string; ico: string; tabs: Tab[] }[] = [
+  { id: "menu", label: "Menu", ico: "🍽️", tabs: ["tf", "kal", "his"] },
+  { id: "harian", label: "Harian", ico: "📋", tabs: ["har", "trm", "scn"] },
+  { id: "lap", label: "Laporan", ico: "📑", tabs: ["lap"] },
+];
+const groupOf = (t: Tab) => GROUPS.find((g) => g.tabs.includes(t)) ?? GROUPS[0];
+type Chip = { tab: Tab; sub?: HarianSub; label: string };
+const CHIPS: Record<string, Chip[]> = {
+  menu: [{ tab: "tf", label: "Test Food" }, { tab: "kal", label: "Menu & Kalori" }, { tab: "his", label: "Riwayat" }],
+  harian: [
+    { tab: "har", sub: "dsb", label: "Briefing" }, { tab: "har", sub: "hadir", label: "Hadir" }, { tab: "har", sub: "dok", label: "Dokumen" },
+    { tab: "har", sub: "hyg", label: "Hygiene" }, { tab: "har", sub: "pack", label: "Packmeal" }, { tab: "trm", label: "Terima" }, { tab: "scn", label: "Scan" },
+  ],
+};
 // Tab yang tidak memakai Info umum dan status sinkron menu (laporan harian punya isian sendiri).
-const HARIAN_TABS: State["tab"][] = ["har", "trm", "scn"];
+const HARIAN_TABS: Tab[] = ["har", "trm", "scn", "lap"];
 
 export default function App() {
   const { authed, mock, loadError, reload, foods } = useFoods();
@@ -34,7 +50,9 @@ export default function App() {
   const [ask, setAsk] = useState<Ask | null>(null);
   const [adding, setAdding] = useState(false);   // sedang mengetik nama site baru
   const [newSite, setNewSite] = useState("");
-  const [hSub, setHSub] = useState<HarianSub>("dsb");   // bagian yang dibuka di tab Harian
+  const [hSub, setHSubRaw] = useState<HarianSub>("dsb");   // bagian yang dibuka di tab Harian
+  const lastTab = useRef<Record<string, Tab>>({});       // tab terakhir yang dibuka di tiap kelompok
+  const setHSub = useCallback((x: HarianSub) => { setHSubRaw(x); saveSub(x); }, []);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const day = useRef(workDay());                 // hari kerja draf ini (berganti pukul 00.00)
   const meta = useRef<SyncMeta>({ ver: 0, base: "" });
@@ -51,7 +69,7 @@ export default function App() {
     setPrefs(p);
     setS(d.state);
     setAdding(p.site === "__x" && !p.sxi.trim());
-    setHSub(loadSub());
+    setHSubRaw(loadSub());
     setLoaded(true);
   }, []);
   // Simpan isian ke perangkat ini (per site) setiap berubah, dan langsung saat tab disembunyikan/ditutup.
@@ -222,6 +240,8 @@ export default function App() {
       return ch ? { ...x, md } : x;
     });
   }, [loaded, foods, key, s.md, autoSet]);
+  // Laporan Safety Daily Report DPS khusus Site BCP: kalau site diganti dari BCP, keluar dari tab Laporan.
+  useEffect(() => { if (loaded && !bcp && s.tab === "lap") up({ tab: "tf" }); }, [loaded, bcp, s.tab, up]);
   const copy = useCallback(async (t: string) => { try { await navigator.clipboard.writeText(t); toast("Teks disalin"); } catch { toast("Gagal menyalin, salin manual"); } }, [toast]);
   const wa = useCallback((t: string) => { window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank", "noopener"); }, []);
 
@@ -245,6 +265,9 @@ export default function App() {
   });
 
   const harian = HARIAN_TABS.includes(s.tab);
+  const grp = groupOf(s.tab);
+  lastTab.current[grp.id] = s.tab;
+  const chips = CHIPS[grp.id];
   const p = dateParts(s.dt, true);
   const summary = `${s.meal} · ${p.hari}, ${pad(p.d)} ${p.m.slice(0, 3)} · Site ${name} · ${s.jn.trim() || "-"}`;
   const siteVal = adding ? "__new" : s.site === "__x" ? "x:" + s.sxi : DEFAULT_SITE;
@@ -266,11 +289,14 @@ export default function App() {
           <p className="sub">Test food, menu kalori, poster, dan data makanan dalam satu tempat.</p>
           {authed && (
             <nav className="tabs" aria-label="Halaman">
-              {TABS.map(([k, t, e]) => (
-                <button key={k} type="button" className={"tb" + (s.tab === k ? " on" : "")} aria-current={s.tab === k ? "page" : undefined} onClick={() => { up({ tab: k }); window.scrollTo({ top: 0 }); }}>
-                  <span className="te" aria-hidden="true">{e}</span><span>{t}</span>
-                </button>
-              ))}
+              {GROUPS.filter((g) => g.id !== "lap" || bcp).map((g) => {
+                const on = g.tabs.includes(s.tab);
+                return (
+                  <button key={g.id} type="button" className={"tb" + (on ? " on" : "")} aria-current={on ? "page" : undefined} onClick={() => { up({ tab: on ? s.tab : lastTab.current[g.id] ?? g.tabs[0] }); window.scrollTo({ top: 0 }); }}>
+                    <span className="te" aria-hidden="true">{g.ico}</span><span>{g.label}</span>
+                  </button>
+                );
+              })}
             </nav>
           )}
         </div>
@@ -288,6 +314,14 @@ export default function App() {
         {authed === false && <Login />}
         {authed && (
           <>
+            {chips && (
+              <div className="subnav" role="tablist" aria-label={grp.label}>
+                {chips.map((c) => {
+                  const on = s.tab === c.tab && (!c.sub || hSub === c.sub);
+                  return <button key={c.label} type="button" role="tab" aria-selected={on} className={on ? "on" : ""} onClick={() => { if (c.sub) setHSub(c.sub); up({ tab: c.tab }); window.scrollTo({ top: 0 }); }}>{c.label}</button>;
+                })}
+              </div>
+            )}
             {!harian && (
               <>
             <div className="statbar">
@@ -394,7 +428,8 @@ export default function App() {
                 <PhotoLibSection toast={toast} confirm={setAsk} />
               </>
             )}
-            <div hidden={s.tab !== "har"}><HarianTab toast={toast} sub={hSub} setSub={setHSub} /></div>
+            <div hidden={s.tab !== "har"}><HarianTab toast={toast} sub={hSub} /></div>
+            {bcp && <div hidden={s.tab !== "lap"}><LaporanTab toast={toast} ns={ns} go={(x) => { setHSub(x); up({ tab: "har" }); window.scrollTo({ top: 0 }); }} /></div>}
             <div hidden={s.tab !== "trm"}><TerimaTab toast={toast} /></div>
             <div hidden={s.tab !== "scn"}><ScanTab toast={toast} openForm={(id) => { setHSub(id); up({ tab: "har" }); window.scrollTo({ top: 0 }); }} /></div>
           </>

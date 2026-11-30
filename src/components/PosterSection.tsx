@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { blobOf, Brand, drawKolase, drawPoster, Meal, SlotView, tvFrames } from "@/lib/canvas";
+import { setLapImage } from "@/lib/laporanStore";
 import { libDel, libGet, libPut } from "@/lib/photolib";
 import { useSlotPhotos } from "@/lib/photos";
 import { cur, kaloriReport, siteName, Slot, State, Sync, warnaMessage } from "@/lib/report";
@@ -186,6 +187,7 @@ export default function PosterSection({ s, setSlots, sync, toast, ns, brand }: P
       <div className="acts">
         <button type="button" onClick={() => download("poster")}>Unduh poster biasa</button>
         <button type="button" disabled={!hasKolase} onClick={() => download("kolase")}>Unduh poster kode warna</button>
+        {dinner && <button type="button" disabled={!hasKolase} onClick={async () => { const f = await files("kolase"); if (f) { await setLapImage("warna", f); toast("Kode Warna Dinner disimpan ke Laporan"); } }}>Simpan ke Laporan (Kode Warna Dinner)</button>}
         <button type="button" className="p" onClick={() => send("poster")}>Kirim poster biasa + laporan kalori ke WhatsApp</button>
         <button type="button" className="p" disabled={!hasKolase} onClick={() => send("kolase")}>Kirim poster kode warna + pesan kode warna ke WhatsApp</button>
       </div>

@@ -8,3 +8,6 @@ next-env.d.ts
 # Alat bantu lokal (dibuat ulang otomatis, berisi path komputer)
 graphify-out/
 .claude/
+
+# Contoh laporan pribadi (berisi foto karyawan); jangan ikut ke git
+PPT/

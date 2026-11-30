@@ -1,11 +1,11 @@
 // Penyimpanan gambar di browser (IndexedDB) supaya tidak hilang saat reload.
 // Ada dua jenis kunci:
 // - sementara (foto poster hari ini, kolase): dihapus saat dibuka di hari kerja baru (lewat pukul 00.00) dan saat "Mulai baru";
-// - tetap (awalan "logo:" = logo site, "lib:" = simpanan foto per nama menu): tidak ikut dihapus.
+// - tetap (awalan "logo:" = logo site, "lib:" = simpanan foto per nama menu, "lap:" = gambar Laporan Harian): tidak ikut dihapus.
 import { workDay } from "./text";
 
 const DAY_KEY = "__hari";
-const KEEP = ["logo:", "lib:"];
+const KEEP = ["logo:", "lib:", "lap:"];
 const keep = (k: IDBValidKey) => k === DAY_KEY || (typeof k === "string" && KEEP.some((p) => k.startsWith(p)));
 let dbp: Promise<IDBDatabase> | null = null;
 

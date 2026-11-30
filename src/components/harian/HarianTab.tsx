@@ -6,7 +6,7 @@ import Briefing from "./Briefing";
 import PhotoReport from "./PhotoReport";
 
 export type HarianSub = "dsb" | FormId;
-export const SUBS: [HarianSub, string][] = [["dsb", "Briefing"], ["hadir", "Daftar Hadir"], ["dok", "Dokumentasi"], ["hyg", "Hygiene"], ["pack", "Packmeal"]];
+export const SUBS: [HarianSub, string][] = [["dsb", "Briefing"], ["hadir", "Hadir"], ["dok", "Dokumen"], ["hyg", "Hygiene"], ["pack", "Packmeal"]];
 const SKEY = "tfm2_harian_sub";
 
 const initVals = (): Record<FormId, FormVals> => {
@@ -33,7 +33,7 @@ function PhotoForm({ def, v, set, toast }: { def: FormDef; v: FormVals; set: (p:
   );
 }
 
-export default function HarianTab({ toast, sub, setSub }: { toast: (m: string) => void; sub: HarianSub; setSub: (s: HarianSub) => void }) {
+export default function HarianTab({ toast, sub }: { toast: (m: string) => void; sub: HarianSub }) {
   const [vals, setVals] = useState<Record<FormId, FormVals>>(initVals);
   // Shift dan jam Packmeal mengikuti jam perangkat sampai diubah sendiri.
   const [manual, setManual] = useState<{ shift: boolean; time: boolean }>({ shift: false, time: false });
@@ -63,11 +63,6 @@ export default function HarianTab({ toast, sub, setSub }: { toast: (m: string) =
   const def = FORMS.find((f) => f.id === sub);
   return (
     <>
-      <div className="hv-seg" role="tablist" aria-label="Jenis laporan harian">
-        {SUBS.map(([id, l]) => (
-          <button key={id} type="button" role="tab" aria-selected={sub === id} className={sub === id ? "on" : ""} onClick={() => { setSub(id); try { localStorage.setItem(SKEY, id); } catch { /* abaikan */ } }}>{l}</button>
-        ))}
-      </div>
       {sub === "dsb" && <Briefing toast={toast} />}
       {def && <PhotoForm key={def.id} def={def} v={vals[def.id]} set={set(def.id)} toast={toast} />}
       {sub === "pack" && manual.time && (
@@ -79,6 +74,7 @@ export default function HarianTab({ toast, sub, setSub }: { toast: (m: string) =
     </>
   );
 }
+export const saveSub = (id: HarianSub) => { try { localStorage.setItem(SKEY, id); } catch { /* abaikan */ } };
 export const loadSub = (): HarianSub => {
   try { const v = localStorage.getItem(SKEY); return SUBS.some(([id]) => id === v) ? (v as HarianSub) : "dsb"; } catch { return "dsb"; }
 };

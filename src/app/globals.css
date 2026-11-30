@@ -570,3 +570,30 @@ button.hv-wa:disabled{opacity:.45}
 .hv-shutter{flex:none;width:72px;height:72px;min-height:0;padding:0;border-radius:50%;background:#fff;border:5px solid rgba(255,255,255,.45);background-clip:padding-box}
 .hv-shutter:disabled{opacity:.4}
 .hv-shutter:active:not(:disabled){transform:scale(.92)}
+/* Laporan Harian (PPTX/PDF) */
+.hv-sticky .acts button{width:auto;flex:1 1 0}
+.hv-src{list-style:none;margin:6px 0 0;padding:0}
+.hv-src li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px dashed var(--bd);font-size:14px}
+.hv-lslot{border:1px solid var(--bd);border-radius:12px;padding:10px;margin:10px 0;background:var(--bg)}
+.hv-lh{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px}
+.hv-lh small{color:var(--mut);font-size:11px}
+.hv-lthumb{display:block;width:100%;max-height:180px;object-fit:contain;border-radius:8px;border:1px solid var(--bd);background:#fff}
+.hv-lthumb.empty{display:flex;align-items:center;justify-content:center;height:70px;color:var(--mut);font-size:13px;background:var(--card)}
+.hv-rk{margin-top:4px}
+.hv-rkrow{display:grid;grid-template-columns:34px 82px 1fr;gap:6px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--bd)}
+.hv-rkrow b{font-size:15px;color:var(--nv);text-align:center}
+.hv-rkrow .wide{grid-column:1/-1}
+.hv-rkrow .hv-jml{grid-column:1/-1;color:var(--mut);font-size:11px;margin-top:-2px}
+.hv-slides{display:grid;gap:12px}
+.hv-slides figure{margin:0}
+.hv-slides canvas{display:block;width:100%;height:auto;border:1px solid var(--bd);border-radius:8px;background:#fff}
+.hv-slides figcaption{font-size:12px;color:var(--mut);margin-top:4px}
+@media (min-width:900px){.hv-slides{grid-template-columns:1fr 1fr}}
+/* Navigasi dua tingkat: tombol kecil di dalam kelompok (Menu, Harian) */
+.subnav{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.subnav button{flex:1 1 auto;min-height:40px;padding:6px 12px;border-radius:999px;font-size:14px;background:var(--card);white-space:nowrap}
+.subnav button.on{background:var(--nv);border-color:var(--nv);color:var(--card);font-weight:700}
+@media (max-width:640px){
+ .hi .tabs .tb{font-size:12px}
+ .hi .tabs .tb .te{font-size:22px}
+}
