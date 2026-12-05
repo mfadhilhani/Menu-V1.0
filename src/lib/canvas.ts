@@ -364,3 +364,21 @@ export function drawRowCollage(cv: HTMLCanvasElement, imgs: Bmp[]) {
   imgs.forEach((b, i) => { X.drawImage(b, off, 0, ws[i], H); off += ws[i]; });
   return true;
 }
+
+// Kolase Gramasi Packmeal: 2 kolom x 4 baris, urutan kiri ke kanan lalu ke bawah (sama dengan urutan di teks).
+// Tiap kotak: foto menutup kotak + label di bawahnya ("2 · Ayam Goreng Kremes · 77 gr"). Kotak tanpa foto abu-abu.
+export function drawGramCollage(cv: HTMLCanvasElement, imgs: (Bmp | null)[], labels: string[]) {
+  const n = imgs.length, cols = 2, rows = Math.ceil(n / cols), g = 4, W = 1080, cw = (W - g * (cols - 1)) / cols, ch = 540, bar = 64;
+  cv.width = W; cv.height = rows * ch + (rows - 1) * g;
+  const c = ctx2d(cv); c.fillStyle = "#111"; c.fillRect(0, 0, cv.width, cv.height);
+  imgs.forEach((im, k) => {
+    const x = (k % cols) * (cw + g), y = Math.floor(k / cols) * (ch + g);
+    if (im) drawAdj(c, im, x, y, cw, ch); else { c.fillStyle = "#3a3a3a"; c.fillRect(x, y, cw, ch); }
+    c.fillStyle = "rgba(0,0,0,.62)"; c.fillRect(x, y + ch - bar, cw, bar);
+    c.fillStyle = "#fff"; c.font = "bold 28px system-ui, sans-serif"; c.textBaseline = "middle"; c.textAlign = "left";
+    let t = labels[k] ?? "";
+    while (t.length > 3 && c.measureText(t).width > cw - 28) t = t.slice(0, -2) + "…";
+    c.fillText(t, x + 14, y + ch - bar / 2);
+  });
+  return true;
+}

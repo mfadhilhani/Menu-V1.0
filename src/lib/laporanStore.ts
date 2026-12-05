@@ -6,6 +6,7 @@
 // - isian laporan: localStorage "tfm2_laporan".
 import { useSyncExternalStore } from "react";
 import { idbDel, idbGet, idbSet } from "./idb";
+import { dropImg, onImgChange, pushImg } from "./imgsync";
 import { clearAllPhotos } from "./harianPhotos";
 import { briefToRekap, dailyLaporan, defaultLaporan, sanitizeLaporan, sanitizeRekap, type Laporan, type Rekap, type RekapIsi } from "./laporan";
 import { todayStr } from "./text";
@@ -36,11 +37,21 @@ export async function setLapImage(slot: LapSlot, blob: Blob) {
   const rec = { blob, at: Date.now() };
   imgs.set(slot, rec); emit();
   await idbSet("lap:" + slot, rec);
+  pushImg("lap:" + slot, rec);
 }
 export async function clearLapImage(slot: LapSlot) {
   imgs.delete(slot); emit();
   await idbDel("lap:" + slot);
+  dropImg("lap:" + slot);
 }
+// Gambar slot diganti dari perangkat lain (lihat imgsync.ts): ambil dari IndexedDB lalu tampilkan.
+onImgChange(async (k) => {
+  const slot = k.slice(4);
+  if (!k.startsWith("lap:") || !(LAP_SLOTS as readonly string[]).includes(slot)) return;
+  const v = await idbGet<Rec>(k);
+  if (v?.blob instanceof Blob) imgs.set(slot, v); else imgs.delete(slot);
+  emit();
+});
 
 // ---------- pergantian hari ----------
 // Setiap hari baru (pukul 00.00) gambar slot, foto form Harian, dan isian harian Laporan dikosongkan. Rekap Summary

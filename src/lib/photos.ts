@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Adj, Bmp, fixAdj } from "./canvas";
 import { idbDel, idbGet, idbSet } from "./idb";
+import { dropImg, onImgChange, pushImg } from "./imgsync";
 import { uid } from "./text";
 
 // auto = foto diambil otomatis dari simpanan untuk nama menu itu (bukan dipilih tangan hari ini).
@@ -46,6 +47,8 @@ function free(p?: Photo) {
 export function usePhotoList(key: string) {
   const [items, setItems] = useState<Photo[]>([]);
   const [busy, setBusy] = useState(false);
+  const [rv, setRv] = useState(0); // naik saat foto kunci ini diganti dari perangkat lain: dimuat ulang
+  useEffect(() => onImgChange((k) => { if (k === key) setRv((v) => v + 1); }), [key]);
   useEffect(() => {
     let dead = false;
     setItems((prev) => { prev.forEach(free); return prev.length ? [] : prev; }); // pindah site: foto site lama tidak ikut tampil
@@ -62,8 +65,10 @@ export function usePhotoList(key: string) {
       if (!dead) setItems(ps);
     })();
     return () => { dead = true; };
-  }, [key]);
-  const persist = (l: Photo[]) => { if (l.length) idbSet(key, l.map((p) => ({ f: p.file, adj: p.adj }))); else idbDel(key); };
+  }, [key, rv]);
+  const persist = (l: Photo[]) => {
+    if (l.length) { const v = l.map((p) => ({ f: p.file, adj: p.adj })); idbSet(key, v); pushImg(key, v); } else { idbDel(key); dropImg(key); }
+  };
   // Mengembalikan jumlah foto yang tidak bisa dibaca (mis. format yang tidak didukung browser).
   const add = useCallback(async (fs: File[]) => {
     setBusy(true);
@@ -110,8 +115,17 @@ type Saved = File | { f: File; auto?: string };
 export function useSlotPhotos(ids: string[]) {
   const [map, setMap] = useState<Record<string, Photo>>({});
   const [ready, setReady] = useState(false);
+  const [rv, setRv] = useState(0);
   const tried = useRef(new Set<string>());
   const sig = ids.join("|");
+  // Foto kotak ini diganti dari perangkat lain: buang yang tampil, lalu muat ulang dari IndexedDB.
+  useEffect(() => onImgChange((k) => {
+    if (!k.startsWith("slot:")) return;
+    const id = k.slice(5);
+    tried.current.delete(id);
+    setMap((m) => { if (!m[id]) return m; free(m[id]); const n = { ...m }; delete n[id]; return n; });
+    setRv((v) => v + 1);
+  }), []);
   useEffect(() => {
     let left = 0;
     ids.forEach(async (id) => {
@@ -125,18 +139,19 @@ export function useSlotPhotos(ids: string[]) {
       if (--left === 0) setReady(true);
     });
     if (!left) setReady(true);
-  }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sig, rv]); // eslint-disable-line react-hooks/exhaustive-deps
   // raw = true: file sudah kecil (dari simpanan), tidak perlu dikecilkan lagi.
   const set = useCallback(async (id: string, f: File, auto?: string, raw = false) => {
     const small = raw ? f : await shrink(f, 1600, 0.86, f.name);
     const p = small ? await mk(small, auto) : null;
     if (!p) return null;
-    idbSet(`slot:${id}`, { f: p.file, auto });
+    const v = { f: p.file, auto };
+    idbSet(`slot:${id}`, v); pushImg(`slot:${id}`, v);
     setMap((m) => { free(m[id]); return { ...m, [id]: p }; });
     return p.file;
   }, []);
   const clear = useCallback((id: string) => {
-    idbDel(`slot:${id}`);
+    idbDel(`slot:${id}`); dropImg(`slot:${id}`);
     setMap((m) => { free(m[id]); const n = { ...m }; delete n[id]; return n; });
   }, []);
   return { map, set, clear, ready };

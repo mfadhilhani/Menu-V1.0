@@ -5,6 +5,7 @@ import { idbClear } from "@/lib/idb";
 import { DEFAULT_PREFS, initState, loadDraft, loadPrefs, Prefs, saveDraft, savePrefs } from "@/lib/local";
 import { useSiteLogo } from "@/lib/logo";
 import { JENIS } from "@/lib/options";
+import { applyRemote, bindImgSync } from "@/lib/imgsync";
 import { setPhotoServer } from "@/lib/photolib";
 import { DEFAULT_SITE, isDefaultSite, KR, KS, MealData, MealKey, siteKey, siteName, Slot, State, Sync, synced, TF } from "@/lib/report";
 import { dateParts, mealByHour, norm, pad, workDay } from "@/lib/text";
@@ -15,6 +16,7 @@ import KaloriTab from "./KaloriTab";
 import Login from "./Login";
 import PhotoLibSection from "./PhotoLibSection";
 import RiwayatTab from "./RiwayatTab";
+import Gramasi from "./harian/Gramasi";
 import HarianTab, { HarianSub, loadSub, saveSub } from "./harian/HarianTab";
 import LaporanTab from "./harian/LaporanTab";
 import ScanTab from "./harian/ScanTab";
@@ -35,7 +37,7 @@ const CHIPS: Record<string, Chip[]> = {
   menu: [{ tab: "tf", label: "Test Food" }, { tab: "kal", label: "Menu & Kalori" }, { tab: "his", label: "Riwayat" }],
   harian: [
     { tab: "har", sub: "dsb", label: "Briefing" }, { tab: "har", sub: "hadir", label: "Hadir" }, { tab: "har", sub: "dok", label: "Dokumen" },
-    { tab: "har", sub: "hyg", label: "Hygiene" }, { tab: "har", sub: "pack", label: "Packmeal" }, { tab: "trm", label: "Terima" }, { tab: "scn", label: "Scan" },
+    { tab: "har", sub: "hyg", label: "Hygiene" }, { tab: "har", sub: "pack", label: "Packmeal" }, { tab: "har", sub: "gram", label: "Gramasi" }, { tab: "trm", label: "Terima" }, { tab: "scn", label: "Scan" },
   ],
 };
 // Tab yang tidak memakai Info umum dan status sinkron menu (laporan harian punya isian sendiri).
@@ -126,6 +128,12 @@ export default function App() {
   const ns = bcp || !key ? "" : key + "|";         // awalan kunci foto, supaya foto tiap site tidak tercampur di perangkat ini
   const onRemote = useCallback((dev: string) => toast(`Isian diperbarui dari ${dev || "perangkat lain"}`), [toast]);
   const { status: syncSt, syncNow, flush } = useDraftSync({ s, setS, loaded, authed, enabled: prefs.sync, site: key, day, meta, onMeta: persist, onRemote });
+  // Gambar poster, kolase, dan Laporan ikut tersinkron lewat Vercel Blob selama sinkron nyala (daftarnya ada di s.img).
+  const imgOn = loaded && !!authed && prefs.sync && !!key;
+  useEffect(() => {
+    bindImgSync(imgOn ? { ns, set: (k, r) => setS((p) => ({ ...p, img: { ...p.img, [k]: r } })) } : null);
+  }, [imgOn, ns]);
+  useEffect(() => { if (imgOn) applyRemote(s.img); }, [imgOn, ns, s.img]);
   const logo = useSiteLogo(bcp ? "" : key, prefs.sync && !!authed);
   const brand = useMemo<Brand | null>(() => (bcp ? null : { site: name, logo: logo.img }), [bcp, name, logo.img]);
 
@@ -339,7 +347,7 @@ export default function App() {
                   <li><b>Cek Info umum</b>: site, waktu makan, tanggal, jenis menu. Isian tersimpan otomatis.</li>
                   <li><b>Test Food</b>: ketik nama menu (saran muncul saat mengetik), pilih nilai 1-5, lalu salin atau kirim ke WhatsApp.</li>
                   <li><b>Menu &amp; Kalori</b> (Breakfast dan Dinner): menu yang sama sudah terisi. Tambah foto untuk poster, kolase kode warna, dan video TV.</li>
-                  <li><b>Harian</b>: Briefing (pilih materi dan alasan per tim), Daftar Hadir, Dokumentasi, Hygiene, Packmeal. <b>Terima</b>: penerimaan barang. <b>Scan</b>: luruskan foto dokumen.</li>
+                  <li><b>Harian</b>: Briefing (pilih materi dan alasan per tim), Daftar Hadir, Dokumentasi, Hygiene, Packmeal, Gramasi (gramasi Packmeal Lunch dan Supper berfoto, bisa diunduh sebagai ZIP). <b>Terima</b>: penerimaan barang. <b>Scan</b>: luruskan foto dokumen.</li>
                   <li><b>Riwayat</b>: periksa dan betulkan kalori, ikon, dan deskripsi makanan; lihat dan hapus simpanan foto menu.</li>
                 </ol>
                 <p className="hint">Isian tersinkron ke perangkat lain pada site yang sama. Tombol “Sinkron” di atas untuk mematikannya (simpan di perangkat ini saja).</p>
@@ -370,6 +378,12 @@ export default function App() {
                     <label htmlFor="jn">Jenis menu</label>
                     <ComboInput id="jn" value={s.jn} placeholder="Pilih atau ketik sendiri" options={JENIS} onChange={(v) => up({ jn: v })} />
                   </div>
+                  {s.jn.trim() && s.jn.trim().toLowerCase() !== "reguler" && (
+                    <div className="g1">
+                      <label htmlFor="tema">Nama menu {s.jn.trim()}</label>
+                      <input id="tema" value={s.tema ?? ""} placeholder="mis. Mie Aceh, hasilnya: Tematik Mie Aceh" onChange={(e) => up({ tema: e.target.value })} />
+                    </div>
+                  )}
                   {s.meal === "Dinner" && (
                     <div className="g1">
                       <label className="chk"><input type="checkbox" checked={s.live} onChange={(e) => up({ live: e.target.checked })} /> Live Cooking (khusus Dinner)</label>
@@ -428,7 +442,7 @@ export default function App() {
                 <PhotoLibSection toast={toast} confirm={setAsk} />
               </>
             )}
-            <div hidden={s.tab !== "har"}><HarianTab toast={toast} sub={hSub} lap={bcp} /></div>
+            <div hidden={s.tab !== "har"}><HarianTab toast={toast} sub={hSub} lap={bcp} gram={<Gramasi s={s} setS={setS} ns={ns} toast={toast} />} /></div>
             {bcp && <div hidden={s.tab !== "lap"}><LaporanTab toast={toast} ns={ns} go={(x) => { setHSub(x); up({ tab: "har" }); window.scrollTo({ top: 0 }); }} /></div>}
             <div hidden={s.tab !== "trm"}><TerimaTab toast={toast} /></div>
             <div hidden={s.tab !== "scn"}><ScanTab toast={toast} openForm={(id) => { setHSub(id); up({ tab: "har" }); window.scrollTo({ top: 0 }); }} /></div>

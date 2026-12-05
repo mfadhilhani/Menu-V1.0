@@ -279,12 +279,20 @@ File yang diubah: `src/lib/text.ts`, `src/lib/gemini.ts`, `src/app/api/foods/res
 | Pilihan perangkat (site, tab, sinkron nyala/mati, daftar site lain) | `localStorage` browser (kunci `tfm2_prefs`) | Tidak. |
 | Jenis menu yang kamu ketik sendiri | `localStorage` browser (kunci terpisah) | Tidak. |
 | Logo site selain BCP | Tab `logo` di Google Sheet, plus IndexedDB browser | Ya, pada site yang sama. |
-| Foto poster hari ini, kolase Test Food, foto laporan kalori | IndexedDB browser, basis data `tesfoodNext` | Tidak. Hanya di browser itu, dan dihapus otomatis saat hari berganti (pukul 00.00). |
+| Foto poster hari ini, kolase Test Food, foto laporan kalori, foto Gramasi Packmeal, gambar Laporan Harian | IndexedDB browser, basis data `tesfoodNext`; salinannya di Vercel Blob (private) kalau `BLOB_READ_WRITE_TOKEN` ada dan sinkron menyala | Ya, pada site yang sama, lewat Blob. Di browser dihapus saat hari berganti (pukul 00.00); di Blob dihapus otomatis 3 hari setelah diunggah. Lihat [Sinkron gambar](#sinkron-gambar). |
 | Simpanan foto per nama menu | IndexedDB browser (tidak dihapus harian); juga folder `PHOTO_DIR` di server kalau diisi | Hanya kalau `PHOTO_DIR` diisi. Lihat [Foto menu yang muncul lagi](#foto-menu-yang-muncul-lagi). |
 | Poster PNG dan video MP4 | Tidak disimpan di server | Dibuat lalu langsung diunduh atau dibagikan dari perangkat itu. Video disusun di `/api/video` dan dikirim balik tanpa disimpan. |
 | Login PIN | Cookie per browser (30 hari) | Tidak. Tiap perangkat login sendiri. |
 
 Jadi makanan dan isian yang diketik di HP muncul di laptop, tapi foto tetap di perangkat tempat foto itu diunggah. `localStorage` saja tidak bisa dipakai untuk sinkronisasi, karena isinya hanya bisa dibaca browser itu sendiri. Karena itu salinan bersamanya disimpan di Sheet, dan `localStorage` tetap dipakai sebagai salinan lokal.
+
+### Sinkron gambar
+
+- Gambar tetap disimpan di IndexedDB; salinannya dikirim ke Vercel Blob lewat `/api/img` (file dikecilkan, nama = hash isinya, private, `ttlDays: 3`). Isi `BLOB_READ_WRITE_TOKEN` dengan menyambungkan store Blob ke proyek Vercel. Tanpa token, atau kalau sinkron dimatikan, semuanya diam dan gambar hanya di perangkat itu.
+- Daftar "kunci foto -> hash" ada di `state.img` pada draf (lihat Sinkronisasi isian), jadi perangkat lain tahu foto mana yang harus diambil tanpa menanyakan Blob. Isi gambar hanya diunduh kalau hash-nya belum ada di perangkat itu.
+- Yang ikut: foto kotak poster, kolase Test Food (`tfphotos`), foto laporan kalori (`foto`), foto Gramasi Packmeal, dan gambar Laporan Harian (khusus Site BCP). Tidak ikut: foto form Harian lain (Hadir, Dokumen, Hygiene, Packmeal pengantaran, Terima), simpanan foto per nama menu, dan logo.
+- Foto yang dipasang saat offline (atau sebelum fitur ini ada) dikirim otomatis saat sinkron aktif dan server bisa dihubungi. Kalau dua perangkat mengganti foto kotak yang sama, yang terakhir dipakai.
+- Setelah 3 hari (atau saat hari berganti) foto tidak muncul lagi di perangkat mana pun; Blob menghapusnya sendiri.
 
 ### Sinkronisasi isian
 

@@ -1,4 +1,6 @@
 // Penyusun teks laporan (port dari versi HTML).
+import type { PM } from "./gramasi";
+import type { ImgMap } from "./imgref";
 import { siteLabel } from "./site";
 import { dateParts, fmt, icon, num, pad, siteKeyOf, toTitle } from "./text";
 
@@ -23,6 +25,9 @@ export type State = {
   ksite: string; camp: string; rule: boolean;
   tfFmt: 1 | 2;                       // format laporan Test Food: 2 = nilai 1-5 (bawaan), 1 = keterangan bebas (lama)
   md: Record<MealKey, MealData>;
+  tema?: string;                      // nama menu untuk jenis selain Reguler, mis. "Mie Aceh" -> "Tematik Mie Aceh"
+  pm?: PM;                            // isian form Gramasi Packmeal (lib/gramasi.ts)
+  img?: ImgMap;                       // daftar gambar yang tersinkron lewat Vercel Blob (lihat lib/imgsync.ts)
 };
 // Bagian isian yang disinkronkan per site. Tab yang dibuka dan pilihan site milik perangkat masing-masing.
 export const synced = (s: State) => {
@@ -47,6 +52,8 @@ export const siteKey = (s: Pick<State, "site" | "sxi">) => siteKeyOf(s.site === 
 export const isDefaultSite = (s: Pick<State, "site" | "sxi">) => siteKey(s) === siteKeyOf(DEFAULT_SITE);
 // Baris Live Cooking: hanya untuk Dinner (kosong kalau bukan Dinner, tidak dicentang, atau belum diisi).
 const liveText = (s: State) => (s.meal === "Dinner" && s.live && s.liveMenu.trim() ? toTitle(s.liveMenu) : "");
+// Baris jenis menu + namanya, mis. "Tematik Mie Aceh" (kosong untuk Reguler atau kalau namanya belum diisi).
+const temaText = (s: State) => { const jn = s.jn.trim(); return jn && jn.toLowerCase() !== "reguler" && s.tema?.trim() ? `${jn} ${toTitle(s.tema)}` : ""; };
 // Baris "Pukul" (hanya kalau dicentang dan jamnya valid), format "10.34 WITA".
 const pukulText = (s: State) => (s.pukul && /^\d{1,2}:\d{2}$/.test(s.jam) ? `${s.jam.replace(":", ".")} ${s.zona}` : "");
 const dateText = (s: State, baku = false) => { const p = dateParts(s.dt, baku); return `${p.hari}, ${pad(p.d)} ${p.m} ${p.y}`; };
@@ -71,16 +78,16 @@ function extras(s: State, fn: (arr: TF[], always: boolean) => string) {
   return t;
 }
 function testFoodV1(s: State) {
-  const live = liveText(s);
-  const t = `*${("Test Food Menu " + s.jn.trim()).trim()}*\n${live ? `*Live Cooking : ${live}*\n` : ""}*${dateText(s)}*${pukulText(s) ? `\n*Pukul : ${pukulText(s)}*` : ""}\n\n*${withSite("Menu " + s.meal, siteText(s))}*\n${lines(cur(s).menu, true)}`;
+  const live = liveText(s), tema = temaText(s);
+  const t = `*${("Test Food Menu " + s.jn.trim()).trim()}*\n${tema ? `*${tema}*\n` : ""}${live ? `*Live Cooking : ${live}*\n` : ""}*${dateText(s)}*${pukulText(s) ? `\n*Pukul : ${pukulText(s)}*` : ""}\n\n*${withSite("Menu " + s.meal, siteText(s))}*\n${lines(cur(s).menu, true)}`;
   return `${t}${extras(s, lines)}\n\n*Kesimpulan :*\n${s.ks.trim()}`;
 }
 // Format baru (bawaan): nilai 1-5 per menu, keterangan nilai, lalu kesimpulan satu baris.
 // Jenis menu hanya ditulis di judul kalau bukan "Reguler" (contoh format dari pengguna: "*Test Food Menu*").
 function testFoodV2(s: State) {
-  const live = liveText(s), jn = s.jn.trim();
+  const live = liveText(s), tema = temaText(s), jn = s.jn.trim();
   const judul = "Test Food Menu" + (jn && jn.toLowerCase() !== "reguler" ? ` ${jn}` : "");
-  const t = `*${judul}*\n${live ? `*Live Cooking : ${live}*\n` : ""}*${dateText(s, true)}*${pukulText(s) ? `\n*Pukul : ${pukulText(s)}*` : ""}\n\n*${withSite("Menu " + s.meal, siteText(s))}*\n${lines2(cur(s).menu, true)}`;
+  const t = `*${judul}*\n${tema ? `*${tema}*\n` : ""}${live ? `*Live Cooking : ${live}*\n` : ""}*${dateText(s, true)}*${pukulText(s) ? `\n*Pukul : ${pukulText(s)}*` : ""}\n\n*${withSite("Menu " + s.meal, siteText(s))}*\n${lines2(cur(s).menu, true)}`;
   const ket = "Ket:\n" + SKOR.map(([n, l]) => `* ${n} : ${l}`).join("\n");
   return `${t}${extras(s, lines2)}\n\n${ket}\n\nKesimpulan : ${s.ks.trim()}`;
 }
@@ -102,7 +109,7 @@ export function kaloriInfo(s: State) {
 export function kaloriReport(s: State) {
   const { rows, tot } = kaloriInfo(s);
   const p = dateParts(s.dt);
-  const L = [`🍽️ Menu ${s.meal} ${s.ksite} 🍽️`, `✨ ${p.hari} ${pad(p.d)} ${p.m} ${p.y} ✨`, ...(s.camp.trim() ? [`🌈 ${s.camp.trim()} 🌈`] : []), `💫 Menu ${s.jn.trim()} 💫`, ...(liveText(s) ? [`👩‍🍳 Live Cooking : ${liveText(s)} 👩‍🍳`] : []), "", "🍽️Kalori Persaji 100 gram🍽️", ""];
+  const L = [`🍽️ Menu ${s.meal} ${s.ksite} 🍽️`, `✨ ${p.hari} ${pad(p.d)} ${p.m} ${p.y} ✨`, ...(s.camp.trim() ? [`🌈 ${s.camp.trim()} 🌈`] : []), `💫 Menu ${s.jn.trim()} 💫`, ...(temaText(s) ? [`🌟 ${temaText(s)} 🌟`] : []), ...(liveText(s) ? [`👩‍🍳 Live Cooking : ${liveText(s)} 👩‍🍳`] : []), "", "🍽️Kalori Persaji 100 gram🍽️", ""];
   rows.forEach((r) => {
     const e = r.ic || icon(r.n) || "🍽️", nm = toTitle(r.n);
     if (r.kv == null) { L.push(`${e} ${nm}`, ""); return; }

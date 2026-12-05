@@ -1,0 +1,43 @@
+// Form Gramasi Packmeal (Lunch dan Supper): 8 baris berfoto timbangan, teks untuk WhatsApp, dan nama file ZIP.
+// Murni (tanpa React/DOM) supaya teksnya bisa diuji. Isiannya ikut tersinkron lewat state.pm.
+import type { State } from "./report";
+import { dateParts, icon, pad, toTitle } from "./text";
+
+export type PMeal = "Lunch" | "Supper";
+// n[i] = nama yang diketik untuk baris i (kosong = bawaan; baris 2-5 selalu mengikuti Test Food). g[i] = gramasi.
+// buah = baris 8 berisi buah (nama buahnya di n[7]), kalau tidak: Agar-agar.
+export type PM = { meal: PMeal; cat: string; n: string[]; g: string[]; buah: boolean };
+export const PM_ROWS = 8;
+export const pmDefault = (meal: PMeal = "Lunch"): PM => ({ meal, cat: "CATERING PT DPS", n: Array(PM_ROWS).fill(""), g: Array(PM_ROWS).fill(""), buah: false });
+export const pmOf = (s: State): PM => {
+  const p = s.pm, meal: PMeal = p?.meal === "Supper" || (!p && s.meal === "Supper") ? "Supper" : "Lunch";
+  const d = pmDefault(meal), pad8 = (a: unknown, v: string) => Array.from({ length: PM_ROWS }, (_, i) => (Array.isArray(a) && typeof a[i] === "string" ? (a[i] as string) : v));
+  return { meal, cat: typeof p?.cat === "string" ? p.cat : d.cat, n: pad8(p?.n, ""), g: pad8(p?.g, ""), buah: !!p?.buah };
+};
+
+export type PRow = { no: number; name: string; gram: string; ic: string; fixed: boolean }; // fixed = nama dari Test Food
+const FALLBACK = ["🍚", "🍽️", "🍽️", "🍽️", "🍽️", "🌶️", "🍥", "🍮"];
+// Baris 1 Nasi Putih | 2-5 menu Test Food (m1-m4) | 6 Sambal | 7 Kerupuk | 8 Agar-agar atau buah.
+// Posisi menu Test Food untuk baris i (1-4 = m1-m4), -1 kalau tidak ada.
+export const tfIdx = (menu: { sid?: string }[], i: number) => { const k = menu.findIndex((r) => r.sid === `m${i}`); return k >= 0 ? k : i < menu.length ? i : -1; };
+export function pmRows(s: State, p: PM): PRow[] {
+  const menu = s.md[p.meal]?.menu ?? [];
+  return Array.from({ length: PM_ROWS }, (_, i) => {
+    const tf = i >= 1 && i <= 4 ? menu[tfIdx(menu, i)] : undefined;
+    const typed = p.n[i].trim();
+    const name = tf ? tf.n.trim() : i === 7 ? (p.buah ? typed || "Buah" : "Agar-agar") : typed || ["Nasi Putih", "", "", "", "", "Sambal", "Kerupuk"][i];
+    const ic = (name && icon(name)) || (i === 7 && p.buah ? "🍉" : FALLBACK[i]);
+    return { no: i + 1, name: name ? toTitle(name) : "", gram: p.g[i].trim(), ic, fixed: !!tf };
+  });
+}
+export const rowLabel = (r: PRow) => `${r.no} · ${r.name || "-"}${r.gram ? ` · ${r.gram} gr` : ""}`; // teks di kotak kolase
+
+export function gramasiText(s: State): string {
+  const p = pmOf(s), d = dateParts(s.dt), M = p.meal.toUpperCase();
+  const L = [`🍽️ GRAMASI PACKMEAL ${M} 🍽️`, "", `🗓️ ${d.hari}, ${pad(d.d)} ${d.m} ${d.y}`, `⏰️ Menu : ${p.meal}`, "", p.cat.trim(), ""];
+  pmRows(s, p).forEach((r) => { if (r.name) L.push(`${r.ic} ${r.name} : ${r.gram || "-"} gr`); });
+  return L.join("\n");
+}
+
+// Nama file di dalam ZIP: "1-nasi-putih.jpg". Hanya huruf, angka, dan strip.
+export const zipName = (r: PRow) => `${r.no}-${(r.name || "foto").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "foto"}.jpg`;

@@ -1,13 +1,13 @@
 "use client";
-import { useEffect, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { FORMS, FormDef, FormId, FormVals, nowHM, photoId, shiftAt } from "@/lib/harian";
 import type { LapSlot } from "@/lib/laporanStore";
 import { todayStr } from "@/lib/text";
 import Briefing from "./Briefing";
 import PhotoReport from "./PhotoReport";
 
-export type HarianSub = "dsb" | FormId;
-export const SUBS: [HarianSub, string][] = [["dsb", "Briefing"], ["hadir", "Hadir"], ["dok", "Dokumen"], ["hyg", "Hygiene"], ["pack", "Packmeal"]];
+export type HarianSub = "dsb" | "gram" | FormId;
+export const SUBS: [HarianSub, string][] = [["dsb", "Briefing"], ["hadir", "Hadir"], ["dok", "Dokumen"], ["hyg", "Hygiene"], ["pack", "Packmeal"], ["gram", "Gramasi"]];
 const SKEY = "tfm2_harian_sub";
 
 const initVals = (): Record<FormId, FormVals> => {
@@ -43,7 +43,8 @@ function PhotoForm({ def, v, set, toast, lap }: { def: FormDef; v: FormVals; set
   );
 }
 
-export default function HarianTab({ toast, sub, lap = false }: { toast: (m: string) => void; sub: HarianSub; lap?: boolean }) {
+// gram = form Gramasi Packmeal (butuh isian Test Food, jadi dirakit di App).
+export default function HarianTab({ toast, sub, lap = false, gram }: { toast: (m: string) => void; sub: HarianSub; lap?: boolean; gram?: ReactNode }) {
   const [vals, setVals] = useState<Record<FormId, FormVals>>(initVals);
   // Shift dan jam Packmeal mengikuti jam perangkat sampai diubah sendiri.
   const [manual, setManual] = useState<{ shift: boolean; time: boolean }>({ shift: false, time: false });
@@ -74,6 +75,7 @@ export default function HarianTab({ toast, sub, lap = false }: { toast: (m: stri
   return (
     <>
       {sub === "dsb" && <Briefing toast={toast} />}
+      {sub === "gram" && gram}
       {def && <PhotoForm key={def.id} def={def} v={vals[def.id]} set={set(def.id)} toast={toast} lap={lap} />}
       {sub === "pack" && manual.time && (
         <button type="button" className="lnkb" onClick={() => { setManual((m) => ({ ...m, time: false })); setVals((x) => ({ ...x, pack: { ...x.pack, time: nowHM() } })); }}>↻ Kembali ke jam realtime</button>

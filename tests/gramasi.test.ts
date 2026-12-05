@@ -1,0 +1,50 @@
+// Uji teks Gramasi Packmeal dan baris jenis menu (Tematik Mie Aceh).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { gramasiText, pmOf, pmRows, zipName } from "@/lib/gramasi";
+import { kaloriReport, testFoodReport } from "@/lib/report";
+import { baseState } from "./fixtures";
+
+function supper() {
+  const s = baseState({ dt: "2026-12-05", meal: "Supper" });
+  const m = s.md.Supper.menu; // Nasi Putih, m1-m4, Sambal
+  m[1].n = "Ayam goreng kremes"; m[2].n = "Ikan asam manis"; m[3].n = "kwetiau goreng"; m[4].n = "cah sayuran";
+  s.pm = { ...pmOf(s), g: ["310", "77", "79", "46", "108", "22", "16", "43"], n: ["", "", "", "", "", "", "", ""] };
+  return s;
+}
+
+test("gramasi: teks sesuai contoh (nomor 1 nasi, 2-5 dari Test Food, 6-7 bawaan, 8 agar-agar)", () => {
+  const t = gramasiText(supper());
+  assert.equal(t.split("\n").slice(0, 7).join("\n"), [
+    "🍽️ GRAMASI PACKMEAL SUPPER 🍽️", "", "🗓️ Sabtu, 05 Desember 2026", "⏰️ Menu : Supper", "", "CATERING PT DPS", "",
+  ].join("\n"));
+  const rows = t.split("\n").slice(7).map((l) => l.replace(/^\S+ /, ""));
+  assert.deepEqual(rows, [
+    "Nasi Putih : 310 gr", "Ayam Goreng Kremes : 77 gr", "Ikan Asam Manis : 79 gr", "Kwetiau Goreng : 46 gr",
+    "Cah Sayuran : 108 gr", "Sambal : 22 gr", "Kerupuk : 16 gr", "Agar-agar : 43 gr",
+  ]);
+});
+
+test("gramasi: nomor 1, 6, 7 bisa diganti; nomor 8 bisa buah; baris tanpa nama dilewati; gram kosong ditulis -", () => {
+  const s = supper();
+  s.md.Supper.menu[4].n = "";
+  s.pm = { ...s.pm!, n: ["Nasi Merah", "", "", "", "", "Sambal Matah", "Emping", "Semangka"], buah: true, g: [...s.pm!.g.slice(0, 7), ""] };
+  const r = pmRows(s, pmOf(s));
+  assert.deepEqual(r.map((x) => x.name), ["Nasi Merah", "Ayam Goreng Kremes", "Ikan Asam Manis", "Kwetiau Goreng", "", "Sambal Matah", "Emping", "Semangka"]);
+  const t = gramasiText(s);
+  assert.ok(t.includes("Semangka : - gr") && !t.includes("Cah Sayuran"));
+});
+
+test("gramasi: nama file ZIP aman", () => {
+  const r = pmRows(supper(), pmOf(supper()));
+  assert.equal(zipName(r[1]), "2-ayam-goreng-kremes.jpg");
+  assert.equal(zipName({ ...r[0], name: "///" }), "1-foto.jpg");
+});
+
+test("jenis menu selain Reguler: baris 'Tematik Mie Aceh' di Test Food dan Menu & Kalori", () => {
+  const s = baseState({ jn: "Tematik", tema: "mie aceh" });
+  assert.ok(testFoodReport(s).startsWith("*Test Food Menu Tematik*\n*Tematik Mie Aceh*\n*Jumat"));
+  assert.ok(kaloriReport(s).includes("🌟 Tematik Mie Aceh 🌟"));
+  assert.ok(!testFoodReport({ ...s, tema: "" }).includes("*Tematik Mie Aceh*"));
+  assert.ok(!testFoodReport({ ...s, jn: "Reguler" }).includes("Mie Aceh"));
+});
