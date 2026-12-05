@@ -27,17 +27,17 @@ import { SyncMeta, useDraftSync } from "./useDraftSync";
 type Tab = State["tab"];
 // Navigasi dua tingkat: bar bawah (3 kelompok) dan deretan tombol kecil di dalam kelompok.
 const GROUPS: { id: string; label: string; ico: string; tabs: Tab[] }[] = [
-  { id: "menu", label: "Menu", ico: "🍽️", tabs: ["tf", "kal", "his"] },
+  { id: "menu", label: "Menu", ico: "🍽️", tabs: ["tf", "kal", "gram", "his"] },
   { id: "harian", label: "Harian", ico: "📋", tabs: ["har", "trm", "scn"] },
   { id: "lap", label: "Laporan", ico: "📑", tabs: ["lap"] },
 ];
 const groupOf = (t: Tab) => GROUPS.find((g) => g.tabs.includes(t)) ?? GROUPS[0];
 type Chip = { tab: Tab; sub?: HarianSub; label: string };
 const CHIPS: Record<string, Chip[]> = {
-  menu: [{ tab: "tf", label: "Test Food" }, { tab: "kal", label: "Menu & Kalori" }, { tab: "his", label: "Riwayat" }],
+  menu: [{ tab: "tf", label: "Test Food" }, { tab: "kal", label: "Menu & Kalori" }, { tab: "gram", label: "Gramasi" }, { tab: "his", label: "Riwayat" }],
   harian: [
     { tab: "har", sub: "dsb", label: "Briefing" }, { tab: "har", sub: "hadir", label: "Hadir" }, { tab: "har", sub: "dok", label: "Dokumen" },
-    { tab: "har", sub: "hyg", label: "Hygiene" }, { tab: "har", sub: "pack", label: "Packmeal" }, { tab: "har", sub: "gram", label: "Gramasi" }, { tab: "trm", label: "Terima" }, { tab: "scn", label: "Scan" },
+    { tab: "har", sub: "hyg", label: "Hygiene" }, { tab: "har", sub: "pack", label: "Packmeal" }, { tab: "trm", label: "Terima" }, { tab: "scn", label: "Scan" },
   ],
 };
 // Tab yang tidak memakai Info umum dan status sinkron menu (laporan harian punya isian sendiri).
@@ -347,7 +347,7 @@ export default function App() {
                   <li><b>Cek Info umum</b>: site, waktu makan, tanggal, jenis menu. Isian tersimpan otomatis.</li>
                   <li><b>Test Food</b>: ketik nama menu (saran muncul saat mengetik), pilih nilai 1-5, lalu salin atau kirim ke WhatsApp.</li>
                   <li><b>Menu &amp; Kalori</b> (Breakfast dan Dinner): menu yang sama sudah terisi. Tambah foto untuk poster, kolase kode warna, dan video TV.</li>
-                  <li><b>Harian</b>: Briefing (pilih materi dan alasan per tim), Daftar Hadir, Dokumentasi, Hygiene, Packmeal, Gramasi (gramasi Packmeal Lunch dan Supper berfoto, bisa diunduh sebagai ZIP). <b>Terima</b>: penerimaan barang. <b>Scan</b>: luruskan foto dokumen.</li>
+                  <li><b>Harian</b>: Briefing (pilih materi dan alasan per tim), Daftar Hadir, Dokumentasi, Hygiene, Packmeal. <b>Terima</b>: penerimaan barang. <b>Scan</b>: luruskan foto dokumen.</li>
                   <li><b>Riwayat</b>: periksa dan betulkan kalori, ikon, dan deskripsi makanan; lihat dan hapus simpanan foto menu.</li>
                 </ol>
                 <p className="hint">Isian tersinkron ke perangkat lain pada site yang sama. Tombol “Sinkron” di atas untuk mematikannya (simpan di perangkat ini saja).</p>
@@ -433,6 +433,7 @@ export default function App() {
             )}
             {s.tab === "tf" && <TestFoodTab s={s} up={up} setList={setList} sync={sync} copy={copy} wa={wa} toast={toast} ns={ns} />}
             {s.tab === "kal" && <KaloriTab s={s} up={up} setRows={setRows} setSlots={setSlots} sync={sync} copy={copy} wa={wa} toast={toast} ns={ns} brand={brand} confirm={setAsk} />}
+            {s.tab === "gram" && <Gramasi s={s} setS={setS} ns={ns} toast={toast} />}
             {s.tab === "his" && (
               <>
                 <div className="acts" style={{ margin: "0 0 12px" }}>
@@ -442,7 +443,7 @@ export default function App() {
                 <PhotoLibSection toast={toast} confirm={setAsk} />
               </>
             )}
-            <div hidden={s.tab !== "har"}><HarianTab toast={toast} sub={hSub} lap={bcp} gram={<Gramasi s={s} setS={setS} ns={ns} toast={toast} />} /></div>
+            <div hidden={s.tab !== "har"}><HarianTab toast={toast} sub={hSub} lap={bcp} /></div>
             {bcp && <div hidden={s.tab !== "lap"}><LaporanTab toast={toast} ns={ns} go={(x) => { setHSub(x); up({ tab: "har" }); window.scrollTo({ top: 0 }); }} /></div>}
             <div hidden={s.tab !== "trm"}><TerimaTab toast={toast} /></div>
             <div hidden={s.tab !== "scn"}><ScanTab toast={toast} openForm={(id) => { setHSub(id); up({ tab: "har" }); window.scrollTo({ top: 0 }); }} /></div>

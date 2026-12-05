@@ -19,7 +19,7 @@ export type Sync = {
   kkal: (sid: string, v: string) => void;
 };
 export type State = {
-  tab: "tf" | "kal" | "his" | "har" | "trm" | "scn" | "lap";
+  tab: "tf" | "kal" | "gram" | "his" | "har" | "trm" | "scn" | "lap";
   pukul: boolean; jam: string; zona: string;
   mealAuto: boolean; jn: string; live: boolean; liveMenu: string; dt: string; meal: string; site: string; sxi: string; ks: string;
   ksite: string; camp: string; rule: boolean;

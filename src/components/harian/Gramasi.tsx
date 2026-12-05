@@ -7,7 +7,7 @@ import { useSlotPhotos } from "@/lib/photos";
 import type { State } from "@/lib/report";
 import { copyText, saveBlob, sendImage } from "@/lib/share";
 
-// Form Gramasi Packmeal (Lunch / Supper): 8 baris nama + gramasi + foto timbangan. Nama baris 2-5 mengikuti Test Food
+// Form Gramasi Packmeal (Lunch / Supper), ada di kelompok Menu (tanggal dan site dari Info umum): 8 baris nama + gramasi + foto timbangan. Nama baris 2-5 mengikuti Test Food
 // (mengetik di sini juga mengubah Test Food). Foto disimpan per kotak dan ikut tersinkron antar perangkat (lib/imgsync.ts).
 export default function Gramasi({ s, setS, ns, toast }: { s: State; setS: (fn: (p: State) => State) => void; ns: string; toast: (m: string) => void }) {
   const p = pmOf(s), rows = pmRows(s, p), text = gramasiText(s);
@@ -76,9 +76,8 @@ export default function Gramasi({ s, setS, ns, toast }: { s: State; setS: (fn: (
           <label htmlFor="gr-meal">Waktu makan</label>
           <select id="gr-meal" value={p.meal} onChange={(e) => setPm({ meal: e.target.value as PMeal })}><option>Lunch</option><option>Supper</option></select>
         </div>
-        <div><label htmlFor="gr-dt">Tanggal</label><input id="gr-dt" type="date" value={s.dt} onChange={(e) => setS((x) => ({ ...x, dt: e.target.value }))} /></div>
+        <div><label htmlFor="gr-cat">Katering</label><input id="gr-cat" value={p.cat} onChange={(e) => setPm({ cat: e.target.value })} /></div>
       </div>
-      <div className="g1"><label htmlFor="gr-cat">Katering</label><input id="gr-cat" value={p.cat} onChange={(e) => setPm({ cat: e.target.value })} /></div>
       <p className="hint">Nomor 2–5 mengikuti Test Food {p.meal} (diubah di sini ikut berubah di sana).</p>
 
       {rows.map((r, i) => {
