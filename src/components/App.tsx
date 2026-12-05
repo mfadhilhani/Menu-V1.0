@@ -5,6 +5,7 @@ import { idbClear } from "@/lib/idb";
 import { DEFAULT_PREFS, initState, loadDraft, loadPrefs, Prefs, saveDraft, savePrefs } from "@/lib/local";
 import { useSiteLogo } from "@/lib/logo";
 import { JENIS } from "@/lib/options";
+import { pmDefault, pmOf } from "@/lib/gramasi";
 import { applyRemote, bindImgSync } from "@/lib/imgsync";
 import { setPhotoServer } from "@/lib/photolib";
 import { DEFAULT_SITE, isDefaultSite, KR, KS, MealData, MealKey, siteKey, siteName, Slot, State, Sync, synced, TF } from "@/lib/report";
@@ -258,7 +259,7 @@ export default function App() {
   const doReset = async () => {
     const cur = sRef.current;
     resetting.current = true;
-    const fresh: State = { ...initState(cur.site, cur.sxi), tab: cur.tab, jn: cur.jn, zona: cur.zona, ksite: cur.ksite, camp: cur.camp, rule: cur.rule, tfFmt: cur.tfFmt, ks: KS[cur.tfFmt === 1 ? 1 : 2] };
+    const fresh: State = { ...initState(cur.site, cur.sxi), tab: cur.tab, jn: cur.jn, zona: cur.zona, ksite: cur.ksite, camp: cur.camp, rule: cur.rule, tfFmt: cur.tfFmt, ks: KS[cur.tfFmt === 1 ? 1 : 2], tema: "", pm: pmDefault(pmOf(cur).meal), img: {} };
     saveDraft(fresh, workDay(), meta.current); // "base" tidak diubah, jadi setelah dimuat ulang pola ini terkirim sebagai perubahan
     await idbClear(ns);
     location.reload();
@@ -433,7 +434,7 @@ export default function App() {
             )}
             {s.tab === "tf" && <TestFoodTab s={s} up={up} setList={setList} sync={sync} copy={copy} wa={wa} toast={toast} ns={ns} />}
             {s.tab === "kal" && <KaloriTab s={s} up={up} setRows={setRows} setSlots={setSlots} sync={sync} copy={copy} wa={wa} toast={toast} ns={ns} brand={brand} confirm={setAsk} />}
-            {s.tab === "gram" && <Gramasi s={s} setS={setS} ns={ns} toast={toast} />}
+            {s.tab === "gram" && <Gramasi s={s} setS={setS} ns={ns} toast={toast} confirm={setAsk} />}
             {s.tab === "his" && (
               <>
                 <div className="acts" style={{ margin: "0 0 12px" }}>

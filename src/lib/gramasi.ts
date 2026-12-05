@@ -1,7 +1,7 @@
 // Form Gramasi Packmeal (Lunch dan Supper): 8 baris berfoto timbangan, teks untuk WhatsApp, dan nama file ZIP.
 // Murni (tanpa React/DOM) supaya teksnya bisa diuji. Isiannya ikut tersinkron lewat state.pm.
 import type { State } from "./report";
-import { dateParts, icon, pad, toTitle } from "./text";
+import { dateParts, icon, num, pad, toTitle } from "./text";
 
 export type PMeal = "Lunch" | "Supper";
 // n[i] = nama yang diketik untuk baris i (kosong = bawaan; baris 2-5 selalu mengikuti Test Food). g[i] = gramasi.
@@ -15,11 +15,14 @@ export const pmOf = (s: State): PM => {
   return { meal, cat: typeof p?.cat === "string" ? p.cat : d.cat, n: pad8(p?.n, ""), g: pad8(p?.g, ""), buah: !!p?.buah };
 };
 
-export type PRow = { no: number; name: string; gram: string; ic: string; fixed: boolean }; // fixed = nama dari Test Food
+// Gramasi standar (gram) per nomor: Rice, MC Ayam, MC Ikan, Second, Vegetable. Nomor 6-8 tanpa standar.
+// Hanya untuk penanda warna di web (tidak masuk teks WhatsApp). Sesuai = gramasi di atas atau sama dengan standar.
+export const STD: (number | null)[] = [300, 75, 70, 40, 100, null, null, null];
+export type PRow = { no: number; name: string; gram: string; ic: string; fixed: boolean; std: number | null; ok: boolean | null }; // fixed = nama dari Test Food; ok null = belum bisa dinilai
 const FALLBACK = ["🍚", "🍽️", "🍽️", "🍽️", "🍽️", "🌶️", "🍥", "🍮"];
-// Baris 1 Nasi Putih | 2-5 menu Test Food (m1-m4) | 6 Sambal | 7 Kerupuk | 8 Agar-agar atau buah.
 // Posisi menu Test Food untuk baris i (1-4 = m1-m4), -1 kalau tidak ada.
 export const tfIdx = (menu: { sid?: string }[], i: number) => { const k = menu.findIndex((r) => r.sid === `m${i}`); return k >= 0 ? k : i < menu.length ? i : -1; };
+// Baris 1 Nasi Putih | 2-5 menu Test Food (m1-m4) | 6 Sambal | 7 Kerupuk | 8 Agar-agar atau buah.
 export function pmRows(s: State, p: PM): PRow[] {
   const menu = s.md[p.meal]?.menu ?? [];
   return Array.from({ length: PM_ROWS }, (_, i) => {
@@ -27,7 +30,8 @@ export function pmRows(s: State, p: PM): PRow[] {
     const typed = p.n[i].trim();
     const name = tf ? tf.n.trim() : i === 7 ? (p.buah ? typed || "Buah" : "Agar-agar") : typed || ["Nasi Putih", "", "", "", "", "Sambal", "Kerupuk"][i];
     const ic = (name && icon(name)) || (i === 7 && p.buah ? "🍉" : FALLBACK[i]);
-    return { no: i + 1, name: name ? toTitle(name) : "", gram: p.g[i].trim(), ic, fixed: !!tf };
+    const v = num(p.g[i]), std = STD[i];
+    return { no: i + 1, name: name ? toTitle(name) : "", gram: p.g[i].trim(), ic, fixed: !!tf, std, ok: std == null || v == null ? null : v >= std };
   });
 }
 export const rowLabel = (r: PRow) => `${r.no} · ${r.name || "-"}${r.gram ? ` · ${r.gram} gr` : ""}`; // teks di kotak kolase

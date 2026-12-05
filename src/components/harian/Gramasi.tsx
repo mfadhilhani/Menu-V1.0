@@ -4,12 +4,14 @@ import JSZip from "jszip";
 import { blobOf, drawGramCollage } from "@/lib/canvas";
 import { gramasiText, pmOf, pmRows, PM, PMeal, rowLabel, tfIdx, zipName } from "@/lib/gramasi";
 import { useSlotPhotos } from "@/lib/photos";
+import { num } from "@/lib/text";
 import type { State } from "@/lib/report";
+import type { Ask } from "../Confirm";
 import { copyText, saveBlob, sendImage } from "@/lib/share";
 
 // Form Gramasi Packmeal (Lunch / Supper), ada di kelompok Menu (tanggal dan site dari Info umum): 8 baris nama + gramasi + foto timbangan. Nama baris 2-5 mengikuti Test Food
 // (mengetik di sini juga mengubah Test Food). Foto disimpan per kotak dan ikut tersinkron antar perangkat (lib/imgsync.ts).
-export default function Gramasi({ s, setS, ns, toast }: { s: State; setS: (fn: (p: State) => State) => void; ns: string; toast: (m: string) => void }) {
+export default function Gramasi({ s, setS, ns, toast, confirm }: { s: State; setS: (fn: (p: State) => State) => void; ns: string; toast: (m: string) => void; confirm: (a: Ask) => void }) {
   const p = pmOf(s), rows = pmRows(s, p), text = gramasiText(s);
   const ids = useMemo(() => rows.map((r) => `${ns}gram-${p.meal[0]}-${r.no}`), [ns, p.meal]); // eslint-disable-line react-hooks/exhaustive-deps
   const ph = useSlotPhotos(ids);
@@ -83,7 +85,8 @@ export default function Gramasi({ s, setS, ns, toast }: { s: State; setS: (fn: (
       {rows.map((r, i) => {
         const photo = ph.map[ids[i]];
         return (
-          <div key={r.no} style={{ display: "grid", gridTemplateColumns: "24px 1fr 76px 52px", gap: 8, alignItems: "center", margin: "8px 0" }}>
+          <div key={r.no} style={{ margin: "8px 0" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "24px 1fr 76px 52px", gap: 8, alignItems: "center" }}>
             <b>{r.no}</b>
             <div style={{ display: "flex", gap: 6, minWidth: 0 }}>
               {i === 7 && (
@@ -92,23 +95,33 @@ export default function Gramasi({ s, setS, ns, toast }: { s: State; setS: (fn: (
                 </select>
               )}
               {i === 7 && !p.buah ? null : (
-                <input aria-label={`Nama nomor ${r.no}`} value={r.fixed ? (s.md[p.meal].menu[tfIdx(s.md[p.meal].menu, i)]?.n ?? "") : p.n[i]} placeholder={i === 7 ? "Nama buah" : r.name || "Nama makanan"}
+                <input aria-label={`Nama nomor ${r.no}`} value={r.fixed ? (s.md[p.meal]?.menu[tfIdx(s.md[p.meal]?.menu ?? [], i)]?.n ?? "") : p.n[i]} placeholder={i === 7 ? "Nama buah" : r.name || "Nama makanan"}
                   onChange={(e) => (r.fixed ? editTf(i, e.target.value) : edit("n", i, e.target.value))} />
               )}
             </div>
-            <input aria-label={`Gramasi nomor ${r.no} (gram)`} inputMode="decimal" placeholder="gr" value={p.g[i]} onChange={(e) => edit("g", i, e.target.value)} />
+            <input aria-label={`Gramasi nomor ${r.no} (gram)`} className={r.ok == null ? undefined : r.ok ? "gr-ok" : "gr-no"} inputMode="decimal" placeholder="gr" value={p.g[i]} onChange={(e) => edit("g", i, e.target.value)} />
             <label className="hv-btn ghost" style={{ minHeight: 44, padding: 0, overflow: "hidden" }} aria-label={photo ? `Ganti foto nomor ${r.no}` : `Foto nomor ${r.no}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {photo ? <img src={photo.url} alt="" style={{ width: "100%", height: 44, objectFit: "cover" }} /> : "📷"}
               <input className="hv-vh" type="file" accept="image/*" onChange={(e) => { void pick(i, e.target.files?.[0]); e.target.value = ""; }} />
             </label>
           </div>
+          {r.std != null && (
+            <p className="gr-n" style={{ margin: "3px 0 0 32px" }}>
+              {r.ok == null ? `Standar ${r.std} gr` : r.ok ? <><b className="gr-b ok">✓</b>Sesuai standar ({r.std} gr)</> : <><b className="gr-b no">✗</b>Kurang {Math.round((r.std - (num(r.gram) ?? 0)) * 10) / 10} gr dari standar {r.std} gr</>}
+            </p>
+          )}
+          </div>
         );
       })}
 
       <div className="acts">
         <label className="hv-btn ghost">🖼 Pilih banyak foto<input className="hv-vh" type="file" accept="image/*" multiple onChange={(e) => { void bulk(e.target.files); e.target.value = ""; }} /></label>
-        {have > 0 && <button type="button" onClick={() => rows.forEach((_, i) => ph.clear(ids[i]))}>Hapus semua foto</button>}
+        {have > 0 && <button type="button" onClick={() => confirm({
+          title: `Hapus semua foto Gramasi ${p.meal}?`,
+          body: <p>{have} foto dihapus dari perangkat ini dan dari perangkat lain pada site yang sama. Teks dan gramasi tidak ikut terhapus.</p>,
+          actions: [{ label: "Ya, hapus foto", kind: "d", run: () => rows.forEach((_, i) => ph.clear(ids[i])) }],
+        })}>Hapus semua foto</button>}
       </div>
       {pv && /* eslint-disable-next-line @next/next/no-img-element */ <img className="hv-pv" src={pv} alt="Pratinjau kolase gramasi" />}
 

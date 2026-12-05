@@ -48,3 +48,12 @@ test("jenis menu selain Reguler: baris 'Tematik Mie Aceh' di Test Food dan Menu 
   assert.ok(!testFoodReport({ ...s, tema: "" }).includes("*Tematik Mie Aceh*"));
   assert.ok(!testFoodReport({ ...s, jn: "Reguler" }).includes("Mie Aceh"));
 });
+
+test("gramasi: standar 300/75/70/40/100, di bawah standar = tidak sesuai, nomor 6-8 tanpa penilaian", () => {
+  const ok = pmRows(supper(), pmOf(supper()));
+  assert.deepEqual(ok.map((r) => r.ok), [true, true, true, true, true, null, null, null]); // contoh pengguna: semuanya di atas standar
+  const s = supper();
+  s.pm = { ...s.pm!, g: ["299,9", "75", "", "39", "100", "1", "1", "1"] };
+  assert.deepEqual(pmRows(s, pmOf(s)).map((r) => r.ok), [false, true, null, false, true, null, null, null]);
+  assert.ok(!gramasiText(s).includes("standar")); // penanda warna hanya di web, tidak di teks WhatsApp
+});

@@ -35,6 +35,17 @@ const hashOf = (b: Blob) => {
   return p;
 };
 
+// Server menolak > 4 MB. Gambar laporan berformat PNG bisa lebih besar, jadi yang melewati 3,5 MB dijadikan JPEG dulu.
+async function fit(b: Blob): Promise<Blob> {
+  if (b.size <= 3_500_000) return b;
+  const bmp = await createImageBitmap(b), c = document.createElement("canvas");
+  c.width = bmp.width; c.height = bmp.height;
+  const x = c.getContext("2d");
+  if (!x) { bmp.close(); return b; }
+  x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0); bmp.close();
+  return (await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.85))) ?? b;
+}
+
 const sent = new Set<string>();            // hash yang sudah ada di server (diketahui perangkat ini)
 const inflight = new Map<string, Promise<boolean>>();
 function upload(h: string, b: Blob) {
@@ -70,8 +81,9 @@ export function pushImg(key: string, value: unknown) {
       if (!(await serverOn())) return;
       const e = encode(value);
       if (!e) return;
-      const f = await Promise.all(e.blobs.map(hashOf));
-      const ok = await Promise.all(e.blobs.map((x, i) => upload(f[i], x)));
+      const blobs = await Promise.all(e.blobs.map(fit));
+      const f = await Promise.all(blobs.map(hashOf));
+      const ok = await Promise.all(blobs.map((x, i) => upload(f[i], x)));
       if (ok.includes(false) || bound !== b) return;   // gagal kirim: tetap lokal, dicoba lagi saat halaman dibuka berikutnya
       const ref: ImgRef = { f, m: e.metas };
       await idbSet(REF + key, sig(ref));
