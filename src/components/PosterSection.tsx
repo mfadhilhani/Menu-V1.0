@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { blobOf, Brand, drawKolase, drawPoster, Meal, SlotView, tvFrames } from "@/lib/canvas";
+import { blobOf, Brand, drawKolase, drawPoster, EXTRA_MAX, Meal, SlotView, SLOT_COUNT, tvFrames } from "@/lib/canvas";
 import { setLapImage } from "@/lib/laporanStore";
 import { libDel, libGet, libPut } from "@/lib/photolib";
 import { useSlotPhotos } from "@/lib/photos";
@@ -23,6 +23,10 @@ export default function PosterSection({ s, setSlots, sync, toast, ns, brand }: P
   const poster = useRef<HTMLCanvasElement>(null), kolase = useRef<HTMLCanvasElement>(null);
   const [hasKolase, setHasKolase] = useState(false);
   const upd = (id: string, p: Partial<Slot>) => set((l) => l.map((x) => (x.id === id ? { ...x, ...p } : x)));
+  // Menu extra 1 dan 2 = kotak tambahan di bawah poster (Breakfast: menu 5-6, Dinner: menu 7-8). Ada tidaknya ditandai id kotaknya.
+  const xid = (k: number) => `${meal[0]}-sl-x${k}`;
+  const hasX = (k: number) => slots.some((x) => x.id === xid(k));
+  const toggleX = (k: number, on: boolean) => set((l) => (on ? (l.some((x) => x.id === xid(k)) ? l : [...l, { id: xid(k), n: "", kkal: "", desc: "" }]) : l.filter((x) => x.id !== xid(k))));
 
   const mkViews = (): SlotView[] => slots.map((x) => ({ name: toTitle(x.n), desc: x.desc, kkal: num(x.kkal), img: photos.map[ns + x.id]?.bmp ?? null }));
   const [vid, setVid] = useState<{ file: File; url: string } | null>(null);
@@ -146,12 +150,17 @@ export default function PosterSection({ s, setSlots, sync, toast, ns, brand }: P
   return (
     <section>
       <h2>Poster menu {meal} ({slots.length} menu)</h2>
+      <div className="g1">
+        {Array.from({ length: EXTRA_MAX }, (_, i) => i + 1).map((k) => (
+          <label key={k} className="chk"><input type="checkbox" checked={hasX(k)} onChange={(e) => toggleX(k, e.target.checked)} /> Menu extra {k} (poster memanjang ke bawah)</label>
+        ))}
+      </div>
       <SortableList items={slots} onChange={(n) => set(() => n)} className="slots">
         {(x, i, handle) => {
           const ph = photos.map[ns + x.id];
           return (
             <div className="sl">
-              <h3>{handle}<span>Menu {i + 1}</span></h3>
+              <h3>{handle}<span>Menu {i + 1}{i >= SLOT_COUNT[meal] ? " · extra" : ""}</span></h3>
               <NameInput
                 value={x.n}
                 onChange={(v) => (x.sid ? sync.name("slots", x.sid, v) : upd(x.id, { n: v }))}
@@ -175,8 +184,8 @@ export default function PosterSection({ s, setSlots, sync, toast, ns, brand }: P
       </SortableList>
       <div className="note">
         {dinner
-          ? "Urutan: Menu 1-3 baris atas (kiri ke kanan), 4-6 baris bawah. Deskripsi hanya tampil di poster biasa."
-          : "Urutan: Menu 1 = lingkaran paling atas (kanan), 2 = kiri, 3 = kanan bawah, 4 = kiri bawah."}{" "}
+          ? "Urutan: Menu 1-3 baris atas (kiri ke kanan), 4-6 baris bawah, extra: 7 ujung kiri dan 8 ujung kanan di baris paling bawah, tengahnya tulisan Selamat menikmati. Deskripsi hanya tampil di poster biasa."
+          : "Urutan: Menu 1 = lingkaran paling atas (kanan), 2 = kiri, 3 = kanan bawah, 4 = kiri bawah, extra: 5 = kanan, 6 = kiri di bagian tambahan di bawah."}{" "}
         Nama, kalori, dan deskripsi terisi dari Sheet; urutan form = posisi di poster. Geser ⠿ untuk memindah urutan. Menu tanpa kalori tetap muncul di kolase, tanpa kartu kode warna.
         {" "}Foto yang kamu pasang disimpan per nama menu dan muncul lagi otomatis saat menu yang sama dipakai di lain hari.
       </div>

@@ -112,6 +112,44 @@ const SL6 = [
   { x: 902, y: 1374, w: 322, h: 457, nx: 1068, ny: 1187.5, dx: 1067.5, dy: 1254 },
 ];
 export const SLOT_COUNT: Record<Meal, number> = { Breakfast: SL4.length, Dinner: SL6.length };
+export const EXTRA_MAX = 2;
+
+// ---------- menu extra: poster memanjang ke bawah ----------
+// Menu di luar SLOT_COUNT (maksimal EXTRA_MAX) ditaruh di bagian tambahan di bawah poster.
+// Breakfast: gambar dipotong di y=1800 (di bawah lingkaran 4). Tepi kiri/kanan (pusaran dan gelombang kuning) diperpanjang
+// dengan memantulkan baris-baris tepat di atas potongan, bagian tengah putih, lalu lingkaran 3-4 disalin ke bawah sebagai lingkaran 5-6.
+const BF_CUT = 1800, BF_EDGE_L = 150, BF_EDGE_R = 1180;
+const BF_BAND = [0, 620, 800];                 // tinggi tambahan menurut jumlah menu extra (kelipatan 4 supaya pantulan rapi)
+const BF_EXTRA = [                              // src = bagian template yang disalin; dx, dy = geseran
+  { src: { x: 780, y: 1015, w: 560, h: 510 }, dx: -80, dy: 800, cx: 1082.5, cy: 1309, tx: 1035, ty: 1553.5 },
+  { src: { x: 190, y: 1280, w: 610, h: 465 }, dx: 0, dy: 800, cx: 425.5, cy: 1499, tx: 429.5, ty: 1762.5 },
+];
+// Dinner: dua garis potong bersih (y=1145 dan y=1860, tanpa gambar apa pun) mengapit baris menu bawah; barisnya disalin
+// ke bawah sebagai baris ketiga. Menu 7 = ujung kiri, 8 = ujung kanan, tengahnya tulisan "Selamat menikmati".
+// Kotak yang tidak dipakai ditutup warna latar.
+const DN_TOP = 1145, DN_END = 1860, DN_SHIFT = DN_END - DN_TOP, DN_BG = "#FEECE0";
+function composeBreakfast(X: Ctx, bg: HTMLImageElement, n: number) {
+  const W = bg.naturalWidth, H = bg.naturalHeight, D = BF_BAND[n];
+  X.drawImage(bg, 0, 0, W, BF_CUT, 0, 0, W, BF_CUT);
+  X.drawImage(bg, 0, BF_CUT, W, H - BF_CUT, 0, BF_CUT + D, W, H - BF_CUT);
+  X.fillStyle = "#FFFFFF"; X.fillRect(0, BF_CUT, W, D);
+  const S = D / 4;
+  for (let k = 0; k < D; k++) {
+    const p = k % (2 * S), src = BF_CUT - 1 - (p < S ? p : 2 * S - 1 - p);
+    X.drawImage(bg, 0, src, BF_EDGE_L, 1, 0, BF_CUT + k, BF_EDGE_L, 1);
+    X.drawImage(bg, BF_EDGE_R, src, W - BF_EDGE_R, 1, BF_EDGE_R, BF_CUT + k, W - BF_EDGE_R, 1);
+  }
+  BF_EXTRA.slice(0, n).forEach((e) => X.drawImage(bg, e.src.x, e.src.y, e.src.w, e.src.h, e.src.x + e.dx, e.src.y + e.dy, e.src.w, e.src.h));
+}
+function composeDinner(X: Ctx, bg: HTMLImageElement, n: number) {
+  const W = bg.naturalWidth, H = bg.naturalHeight;
+  X.drawImage(bg, 0, 0, W, DN_END, 0, 0, W, DN_END);
+  X.drawImage(bg, 0, DN_TOP, W, DN_SHIFT, 0, DN_END, W, DN_SHIFT);
+  X.drawImage(bg, 0, DN_END, W, H - DN_END, 0, DN_END + DN_SHIFT, W, H - DN_END);
+  X.fillStyle = DN_BG;
+  X.fillRect(535, DN_END, 350, DN_SHIFT);                      // kolom tengah diganti tulisan
+  if (n < 2) X.fillRect(890, DN_END, 370, DN_SHIFT);           // kolom kanan dipakai hanya kalau ada menu 8
+}
 const PFONT = '"Gaegu", "Comic Sans MS", "Chalkboard SE", cursive';
 const TF = '"Playfair Display SC", Georgia, "Times New Roman", serif';
 const DF = '"Hanken Grotesk", Arial, sans-serif';
@@ -119,12 +157,14 @@ const IND = "#3A3AA0";
 
 export async function drawPoster(cv: HTMLCanvasElement, meal: Meal, slots: SlotView[], brand?: Brand | null) {
   const [bg] = await Promise.all([loadSrc(meal === "Breakfast" ? "/assets/poster-breakfast.png" : "/assets/poster-dinner.jpg"), loadFonts()]);
-  cv.width = bg.naturalWidth; cv.height = bg.naturalHeight;
+  const n = Math.max(0, Math.min(EXTRA_MAX, slots.length - SLOT_COUNT[meal]));
+  cv.width = bg.naturalWidth; cv.height = bg.naturalHeight + (n ? (meal === "Breakfast" ? BF_BAND[n] : DN_SHIFT) : 0);
   const X = ctx2d(cv);
-  X.drawImage(bg, 0, 0); X.imageSmoothingQuality = "high";
+  if (!n) X.drawImage(bg, 0, 0); else if (meal === "Breakfast") composeBreakfast(X, bg, n); else composeDinner(X, bg, n);
+  X.imageSmoothingQuality = "high";
   if (brand) { if (meal === "Breakfast") brandBreakfast(X, brand); else brandDinner(X, brand); }
   if (meal === "Breakfast") {
-    SL4.forEach((s, i) => {
+    [...SL4, ...BF_EXTRA.slice(0, n).map((e) => ({ cx: e.cx + e.dx, cy: e.cy + e.dy, tx: e.tx + e.dx, ty: e.ty + e.dy }))].forEach((s, i) => {
       const p = slots[i]; if (!p) return;
       if (p.img) {
         const d = 384, k = Math.max(d / wOf(p.img), d / hOf(p.img)), w = wOf(p.img) * k, h = hOf(p.img) * k;
@@ -139,7 +179,7 @@ export async function drawPoster(cv: HTMLCanvasElement, meal: Meal, slots: SlotV
       }
     });
   } else {
-    SL6.forEach((s, i) => {
+    [...SL6, ...[SL6[3], SL6[5]].slice(0, n).map((s) => ({ ...s, y: s.y + DN_SHIFT, ny: s.ny + DN_SHIFT, dy: s.dy + DN_SHIFT }))].forEach((s, i) => {
       const p = slots[i]; if (!p) return;
       if (p.img) {
         const k = Math.max(s.w / wOf(p.img), s.h / hOf(p.img)), w = wOf(p.img) * k, h = hOf(p.img) * k;
@@ -161,6 +201,11 @@ export async function drawPoster(cv: HTMLCanvasElement, meal: Meal, slots: SlotV
         L.slice(0, 3).forEach((t, k) => X.fillText(t, s.dx, s.dy + k * lh));
       }
     });
+    if (n) {
+      X.fillStyle = IND; X.textAlign = "center"; X.textBaseline = "middle";
+      X.font = `italic 700 44px ${TF}`; X.fillText("Selamat", 707, 2284);
+      X.fillText("menikmati", 707, 2344);
+    }
   }
 }
 

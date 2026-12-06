@@ -15,6 +15,7 @@ import Confirm, { Ask } from "./Confirm";
 import { useFoods } from "./FoodsContext";
 import KaloriTab from "./KaloriTab";
 import Login from "./Login";
+import Tour, { TOUR_KEY } from "./Tour";
 import PhotoLibSection from "./PhotoLibSection";
 import RiwayatTab from "./RiwayatTab";
 import Gramasi from "./harian/Gramasi";
@@ -136,6 +137,15 @@ export default function App() {
   }, [imgOn, ns]);
   useEffect(() => { if (imgOn) applyRemote(s.img); }, [imgOn, ns, s.img]);
   const logo = useSiteLogo(bcp ? "" : key, prefs.sync && !!authed);
+  // Tutorial muncul sekali di perangkat ini setelah masuk dengan PIN; bisa diulang dari tombol ? (Cara pakai).
+  const [tour, setTour] = useState(false);
+  useEffect(() => {
+    if (!authed || !loaded) return;
+    let seen = true; try { seen = !!localStorage.getItem(TOUR_KEY); } catch { /* abaikan */ }
+    if (seen) return;
+    const t = setTimeout(() => setTour(true), 700); return () => clearTimeout(t);
+  }, [authed, loaded]);
+  const endTour = useCallback(() => { try { localStorage.setItem(TOUR_KEY, "1"); } catch { /* abaikan */ } setTour(false); }, []);
   const brand = useMemo<Brand | null>(() => (bcp ? null : { site: name, logo: logo.img }), [bcp, name, logo.img]);
 
   // Pindah site: isian site lama disimpan (dan dikirim), lalu isian site baru dimuat dari perangkat ini dan dari server.
@@ -289,6 +299,7 @@ export default function App() {
 
   return (
     <>
+      {tour && <Tour onClose={endTour} />}
       <header>
         <div className="hi">
           <div className="brandrow">
@@ -338,8 +349,8 @@ export default function App() {
               <span className={"chip sync " + syncCls} role="status">{syncText}</span>
               {prefs.sync && !!key && syncSt.state === "error" && <button type="button" className="mini" onClick={() => syncNow()}>Coba sinkron</button>}
               <span className="grow" />
-              <button type="button" className="mini" aria-pressed={prefs.sync} onClick={askSync}>{prefs.sync ? "Sinkron: nyala" : "Sinkron: mati"}</button>
-              <button type="button" className="mini" onClick={askReset}>Mulai baru</button>
+              <button type="button" className="mini" data-tour="sinkron" aria-pressed={prefs.sync} onClick={askSync}>{prefs.sync ? "Sinkron: nyala" : "Sinkron: mati"}</button>
+              <button type="button" className="mini" data-tour="reset" onClick={askReset}>Mulai baru</button>
             </div>
             {prefs.help && (
               <section className="help">
@@ -352,7 +363,7 @@ export default function App() {
                   <li><b>Riwayat</b>: periksa dan betulkan kalori, ikon, dan deskripsi makanan; lihat dan hapus simpanan foto menu.</li>
                 </ol>
                 <p className="hint">Isian tersinkron ke perangkat lain pada site yang sama. Tombol “Sinkron” di atas untuk mematikannya (simpan di perangkat ini saja).</p>
-                <div className="acts"><button type="button" className="p" onClick={() => setPrefs((x) => ({ ...x, help: false }))}>Mengerti, tutup</button></div>
+                <div className="acts"><button type="button" onClick={() => setTour(true)}>Ulangi tutorial</button><button type="button" className="p" onClick={() => setPrefs((x) => ({ ...x, help: false }))}>Mengerti, tutup</button></div>
               </section>
             )}
             {mock && <p className="hint">Mode coba aktif: data makanan hanya sementara dan AI berupa contoh.</p>}
