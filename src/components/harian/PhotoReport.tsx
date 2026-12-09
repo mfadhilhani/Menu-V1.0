@@ -64,7 +64,7 @@ export default function PhotoReport({ id, defLay = "v", caption, toast, lapSlot 
           {ph.files.map((f, i) => (
             <figure className="hv-th" key={f.name + f.size + f.lastModified + i}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={fileUrl(f)} alt={`Foto ${i + 1}`} decoding="async" />
+              <img data-zoom src={fileUrl(f)} alt={`Foto ${i + 1}`} decoding="async" />
               <b>{i + 1}</b>
               <button type="button" className="rm" aria-label={`Hapus foto ${i + 1}`} onClick={() => removePhoto(id, i)}>×</button>
               {i > 0 && <button type="button" className="mv" aria-label={`Geser foto ${i + 1} ke depan`} onClick={() => movePhoto(id, i)}>‹</button>}
@@ -82,7 +82,7 @@ export default function PhotoReport({ id, defLay = "v", caption, toast, lapSlot 
       )}
       {pv && n > 0 && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img className="hv-pv" src={pv} alt="Pratinjau gambar yang dikirim" />
+        <img data-zoom className="hv-pv" src={pv} alt="Pratinjau gambar yang dikirim" />
       )}
       <label htmlFor={id + "-cap"} style={{ marginTop: 12 }}>Keterangan gambar</label>
       <textarea id={id + "-cap"} rows={3} value={cap} onChange={(e) => setCap(e.target.value)} />

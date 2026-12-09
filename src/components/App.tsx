@@ -16,6 +16,7 @@ import { useFoods } from "./FoodsContext";
 import KaloriTab from "./KaloriTab";
 import Login from "./Login";
 import Tour, { TOUR_KEY } from "./Tour";
+import Zoom from "./Zoom";
 import PhotoLibSection from "./PhotoLibSection";
 import RiwayatTab from "./RiwayatTab";
 import Gramasi from "./harian/Gramasi";
@@ -300,6 +301,7 @@ export default function App() {
   return (
     <>
       {tour && <Tour onClose={endTour} />}
+      <Zoom />
       <header>
         <div className="hi">
           <div className="brandrow">

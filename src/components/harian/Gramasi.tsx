@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import JSZip from "jszip";
 import { blobOf, drawGramCollage } from "@/lib/canvas";
-import { gramasiText, pmOf, pmRows, PM, PMeal, rowLabel, tfIdx, zipName } from "@/lib/gramasi";
+import { gramasiText, pmDefault, pmOf, pmRows, PM, PMeal, rowLabel, tfIdx, zipName } from "@/lib/gramasi";
 import { useSlotPhotos } from "@/lib/photos";
 import { num } from "@/lib/text";
 import type { State } from "@/lib/report";
@@ -12,7 +12,7 @@ import { copyText, saveBlob, sendImage } from "@/lib/share";
 // Form Gramasi Packmeal (Lunch / Supper), ada di kelompok Menu (tanggal dan site dari Info umum): 8 baris nama + gramasi + foto timbangan. Nama baris 2-5 mengikuti Test Food
 // (mengetik di sini juga mengubah Test Food). Foto disimpan per kotak dan ikut tersinkron antar perangkat (lib/imgsync.ts).
 export default function Gramasi({ s, setS, ns, toast, confirm }: { s: State; setS: (fn: (p: State) => State) => void; ns: string; toast: (m: string) => void; confirm: (a: Ask) => void }) {
-  const p = pmOf(s), rows = pmRows(s, p), text = gramasiText(s);
+  const p = pmOf(s), rows = pmRows(s, p);
   const ids = useMemo(() => rows.map((r) => `${ns}gram-${p.meal[0]}-${r.no}`), [ns, p.meal]); // eslint-disable-line react-hooks/exhaustive-deps
   const ph = useSlotPhotos(ids);
   const [pv, setPv] = useState<string | null>(null);
@@ -26,12 +26,16 @@ export default function Gramasi({ s, setS, ns, toast, confirm }: { s: State; set
     return k < 0 ? x : { ...x, md: { ...x.md, [m]: { ...md, menu: md.menu.map((r, j) => (j === k ? { ...r, n: v } : r)) } } };
   });
 
-  const imgs = rows.map((_, i) => ph.map[ids[i]]?.bmp ?? null);
-  const have = imgs.filter(Boolean).length;
-  const labelSig = rows.map(rowLabel).join("|");
+  const has = rows.map((_, i) => !!ph.map[ids[i]]);
+  const have = has.filter(Boolean).length;
+  // Nomor tanpa foto tidak masuk teks chat dan kolase (kalau belum ada foto sama sekali, teks tetap lengkap).
+  const text = gramasiText(s, have ? has : undefined);
+  const shown = rows.map((r, i) => ({ r, i })).filter(({ i }) => !have || has[i]);
+  const imgs = shown.map(({ i }) => ph.map[ids[i]]?.bmp ?? null);
+  const labelSig = shown.map(({ r }) => rowLabel(r)).join("|");
   const collage = async () => {
     const cv = document.createElement("canvas");
-    drawGramCollage(cv, imgs, rows.map(rowLabel));
+    drawGramCollage(cv, imgs, shown.map(({ r }) => rowLabel(r)));
     return blobOf(cv, "image/jpeg", 0.88);
   };
 
@@ -63,7 +67,7 @@ export default function Gramasi({ s, setS, ns, toast, confirm }: { s: State; set
     setBusy(true);
     try {
       const z = new JSZip();
-      rows.forEach((r, i) => { const f = ph.map[ids[i]]?.file; if (f) z.file(zipName(r), f); });
+      rows.forEach((r, i) => { const f = ph.map[ids[i]]?.file; if (f) z.file(zipName(r), f); }); // hanya nomor berfoto
       z.file("kolase.jpg", await collage());
       saveBlob(await z.generateAsync({ type: "blob", compression: "STORE" }), base + ".zip"); // JPEG sudah terkompres
       toast("ZIP diunduh");
@@ -76,7 +80,7 @@ export default function Gramasi({ s, setS, ns, toast, confirm }: { s: State; set
       <div className="g2">
         <div>
           <label htmlFor="gr-meal">Waktu makan</label>
-          <select id="gr-meal" value={p.meal} onChange={(e) => setPm({ meal: e.target.value as PMeal })}><option>Lunch</option><option>Supper</option></select>
+          <select id="gr-meal" value={p.meal} onChange={(e) => setPm({ meal: e.target.value as PMeal, n: pmDefault().n, g: pmDefault().g, buah: false })}><option>Lunch</option><option>Supper</option></select>
         </div>
         <div><label htmlFor="gr-cat">Katering</label><input id="gr-cat" value={p.cat} onChange={(e) => setPm({ cat: e.target.value })} /></div>
       </div>
@@ -86,7 +90,7 @@ export default function Gramasi({ s, setS, ns, toast, confirm }: { s: State; set
         const photo = ph.map[ids[i]];
         return (
           <div key={r.no} style={{ margin: "8px 0" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "24px 1fr 76px 52px", gap: 8, alignItems: "center" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "24px 1fr 76px 92px", gap: 8, alignItems: "center" }}>
             <b>{r.no}</b>
             <div style={{ display: "flex", gap: 6, minWidth: 0 }}>
               {i === 7 && (
@@ -100,11 +104,14 @@ export default function Gramasi({ s, setS, ns, toast, confirm }: { s: State; set
               )}
             </div>
             <input aria-label={`Gramasi nomor ${r.no} (gram)`} className={r.ok == null ? undefined : r.ok ? "gr-ok" : "gr-no"} inputMode="decimal" placeholder="gr" value={p.g[i]} onChange={(e) => edit("g", i, e.target.value)} />
-            <label className="hv-btn ghost" style={{ minHeight: 44, padding: 0, overflow: "hidden" }} aria-label={photo ? `Ganti foto nomor ${r.no}` : `Foto nomor ${r.no}`}>
+            <div style={{ display: "flex", gap: 4 }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {photo ? <img src={photo.url} alt="" style={{ width: "100%", height: 44, objectFit: "cover" }} /> : "📷"}
-              <input className="hv-vh" type="file" accept="image/*" onChange={(e) => { void pick(i, e.target.files?.[0]); e.target.value = ""; }} />
-            </label>
+              {photo && <img data-zoom src={photo.url} alt={`Foto nomor ${r.no}, ketuk untuk memperbesar`} style={{ width: 52, height: 44, objectFit: "cover", borderRadius: 8, cursor: "zoom-in" }} />}
+              <label className="hv-btn ghost" style={{ minHeight: 44, padding: 0, flex: 1, justifyContent: "center" }} aria-label={photo ? `Ganti foto nomor ${r.no}` : `Foto nomor ${r.no}`}>
+                {photo ? "↻" : "📷"}
+                <input className="hv-vh" type="file" accept="image/*" onChange={(e) => { void pick(i, e.target.files?.[0]); e.target.value = ""; }} />
+              </label>
+            </div>
           </div>
           {r.std != null && (
             <p className="gr-n" style={{ margin: "3px 0 0 32px" }}>
@@ -122,8 +129,13 @@ export default function Gramasi({ s, setS, ns, toast, confirm }: { s: State; set
           body: <p>{have} foto dihapus dari perangkat ini dan dari perangkat lain pada site yang sama. Teks dan gramasi tidak ikut terhapus.</p>,
           actions: [{ label: "Ya, hapus foto", kind: "d", run: () => rows.forEach((_, i) => ph.clear(ids[i])) }],
         })}>Hapus semua foto</button>}
+        <button type="button" onClick={() => confirm({
+          title: `Reset Gramasi ${p.meal}?`,
+          body: <p>Nama, gramasi, dan {have} foto {p.meal} dikosongkan, juga di perangkat lain pada site yang sama. Nama nomor 2–5 (Test Food) tidak ikut terhapus. Katering tetap.</p>,
+          actions: [{ label: "Ya, reset", kind: "d", run: () => { setPm({ n: pmDefault().n, g: pmDefault().g, buah: false }); rows.forEach((_, i) => ph.clear(ids[i])); } }],
+        })}>Reset isian</button>
       </div>
-      {pv && /* eslint-disable-next-line @next/next/no-img-element */ <img className="hv-pv" src={pv} alt="Pratinjau kolase gramasi" />}
+      {pv && /* eslint-disable-next-line @next/next/no-img-element */ <img data-zoom className="hv-pv" src={pv} alt="Pratinjau kolase gramasi" />}
 
       <label htmlFor="gr-txt" style={{ marginTop: 12 }}>Teks WhatsApp</label>
       <textarea id="gr-txt" rows={13} readOnly value={text} />

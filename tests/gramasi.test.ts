@@ -57,3 +57,9 @@ test("gramasi: standar 300/75/70/40/100, di bawah standar = tidak sesuai, nomor 
   assert.deepEqual(pmRows(s, pmOf(s)).map((r) => r.ok), [false, true, null, false, true, null, null, null]);
   assert.ok(!gramasiText(s).includes("standar")); // penanda warna hanya di web, tidak di teks WhatsApp
 });
+
+test("gramasi: nomor tanpa foto tidak masuk teks chat", () => {
+  const t = gramasiText(supper(), [true, false, false, false, false, false, true, false]);
+  assert.match(t, /Nasi Putih/); assert.match(t, /Kerupuk/);
+  assert.ok(!t.includes("Sambal") && !t.includes("Agar-agar"));
+});

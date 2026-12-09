@@ -76,7 +76,7 @@ export default function PhotoLibSection({ toast, confirm }: { toast: (m: string)
           <div className="plib">
             {items.map((i) => (
               <figure key={i.key}>
-                <img src={i.url} alt={`Foto ${nameOf(i.key)}`} loading="lazy" />
+                <img data-zoom src={i.url} alt={`Foto ${nameOf(i.key)}`} loading="lazy" />
                 <figcaption>{nameOf(i.key)}</figcaption>
                 <button type="button" className="x" aria-label={`Hapus foto ${nameOf(i.key)}`} onClick={() => del(i.key)}>✕</button>
               </figure>

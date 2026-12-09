@@ -169,7 +169,7 @@ export default function PosterSection({ s, setSlots, sync, toast, ns, brand }: P
               <input style={{ marginTop: 6 }} inputMode="decimal" placeholder="kkal per 100 g" value={x.kkal} onChange={(e) => (x.sid ? sync.kkal(x.sid, e.target.value) : upd(x.id, { kkal: e.target.value }))} onBlur={() => saveKkal(x)} />
               {dinner && <input style={{ marginTop: 6 }} maxLength={120} placeholder="Deskripsi singkat" value={x.desc} onChange={(e) => upd(x.id, { desc: e.target.value })} />}
               <div className="pf">
-                {ph && <img className="pth" src={ph.url} alt={`Foto menu ${i + 1}`} />}
+                {ph && <img data-zoom className="pth" src={ph.url} alt={`Foto menu ${i + 1}`} />}
                 <label className="fbtn">{ph ? "Ganti foto" : "Pilih foto"}
                   <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) pickPhoto(x, f); }} />
                 </label>

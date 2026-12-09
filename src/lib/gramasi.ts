@@ -36,10 +36,11 @@ export function pmRows(s: State, p: PM): PRow[] {
 }
 export const rowLabel = (r: PRow) => `${r.no} · ${r.name || "-"}${r.gram ? ` · ${r.gram} gr` : ""}`; // teks di kotak kolase
 
-export function gramasiText(s: State): string {
+// has[i] = nomor i+1 punya foto; kalau diberikan, nomor tanpa foto tidak ditulis.
+export function gramasiText(s: State, has?: boolean[]): string {
   const p = pmOf(s), d = dateParts(s.dt), M = p.meal.toUpperCase();
   const L = [`🍽️ GRAMASI PACKMEAL ${M} 🍽️`, "", `🗓️ ${d.hari}, ${pad(d.d)} ${d.m} ${d.y}`, `⏰️ Menu : ${p.meal}`, "", p.cat.trim(), ""];
-  pmRows(s, p).forEach((r) => { if (r.name) L.push(`${r.ic} ${r.name} : ${r.gram || "-"} gr`); });
+  pmRows(s, p).forEach((r, i) => { if (r.name && (!has || has[i])) L.push(`${r.ic} ${r.name} : ${r.gram || "-"} gr`); });
   return L.join("\n");
 }
 

@@ -29,7 +29,7 @@ export default function FotoSection({ text, toast, ns }: { text: string; toast: 
       <SortableList items={ph.items} onChange={(l) => ph.reorder(l.map((p) => p.id))} className="thumbs">
         {(p, i, handle) => (
           <div className="t">
-            <img src={p.url} alt={`Foto ${i + 1}`} draggable={false} />
+            <img data-zoom src={p.url} alt={`Foto ${i + 1}`} draggable={false} />
             {ph.items.length > 1 && handle}
             <span className="tn" aria-hidden="true">{i + 1}</span>
             <button type="button" aria-label={`Hapus foto ${i + 1}`} onClick={() => ph.remove(p.id)}>✕</button>

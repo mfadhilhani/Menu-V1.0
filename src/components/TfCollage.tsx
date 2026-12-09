@@ -47,7 +47,7 @@ export default function TfCollage({ text, date, toast, ns, meal }: { text: strin
       <SortableList items={ph.items} onChange={(l) => ph.reorder(l.map((p) => p.id))} className="thumbs">
         {(p, i, handle) => (
           <div className="t">
-            <img src={p.url} alt={`Foto ${i + 1}`} draggable={false} />
+            <img data-zoom src={p.url} alt={`Foto ${i + 1}`} draggable={false} />
             {n > 1 && handle}
             <span className="tn" aria-hidden="true">{i + 1}</span>
             <button type="button" className="ed" aria-label={`Atur foto ${i + 1}: urutan, putar, perbesar`} onClick={() => setEdit(p.id)}>{p.adj ? "Diatur" : "Atur"}</button>

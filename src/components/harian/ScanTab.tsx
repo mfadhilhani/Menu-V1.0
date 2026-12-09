@@ -174,7 +174,7 @@ export default function ScanTab({ toast, openForm }: { toast: (m: string) => voi
         <h2>Hasil scan</h2>
         {res && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img className="hv-pv" src={res.url} alt="Hasil scan" />
+          <img data-zoom className="hv-pv" src={res.url} alt="Hasil scan" />
         )}
         <p className="hint">{msg}</p>
         <div className="acts">

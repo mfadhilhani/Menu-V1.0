@@ -28,7 +28,7 @@ function Thumb({ blob }: { blob?: Blob | null }) {
   const [u, setU] = useState<string | null>(null);
   useEffect(() => { if (!blob) { setU(null); return; } const x = URL.createObjectURL(blob); setU(x); return () => URL.revokeObjectURL(x); }, [blob]);
   // eslint-disable-next-line @next/next/no-img-element
-  return u ? <img className="hv-lthumb" src={u} alt="" /> : <div className="hv-lthumb empty">Belum ada</div>;
+  return u ? <img data-zoom className="hv-lthumb" src={u} alt="" /> : <div className="hv-lthumb empty">Belum ada</div>;
 }
 
 function Slot({ slot, label, extra, form, toast }: { slot: LapSlot; label: string; extra?: { label: string; run: () => Promise<Blob | null | undefined> }; form?: () => void; toast: (m: string) => void }) {
