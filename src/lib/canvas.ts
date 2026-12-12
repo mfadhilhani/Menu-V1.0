@@ -242,6 +242,15 @@ async function drawThemed(cv: HTMLCanvasElement, meal: Meal, slots: SlotView[], 
     X.fillStyle = "#FFFFFF"; rrect(X, M - 14, 40, w + 28, h + 28, 18); X.fill();
     X.drawImage(logo, M, 54, w, h);
   }
+  // Site BCP: logo DH di kanan atas, dipotong dari template Breakfast asli (bagian logo saja).
+  if (!brand) {
+    const src = await loadSrc("/assets/poster-breakfast.png").catch(() => null);
+    if (src) {
+      const sw = 264, sh = 109, k = 120 / sh, w = sw * k, h = 120, x = W - M - w;
+      X.fillStyle = "#FFFFFF"; rrect(X, x - 14, 40, w + 28, h + 28, 18); X.fill();
+      X.drawImage(src, 1065, 107, sw, sh, x, 54, w, h);
+    }
+  }
   // judul
   const site = brand?.site?.trim() || "BCP", st = /^site\b/i.test(site) ? site : `Site ${site}`;
   X.textAlign = "center"; X.textBaseline = "middle";
