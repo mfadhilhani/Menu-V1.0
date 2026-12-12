@@ -5,6 +5,7 @@ import { fmt, icon, norm, num } from "@/lib/text";
 import IconPicker from "./IconPicker";
 import { useFoods } from "./FoodsContext";
 import NameInput from "./NameInput";
+import { useSendGuard } from "./SendGuard";
 import { SortableList } from "./Sortable";
 import CardsSection from "./CardsSection";
 import FotoSection from "./FotoSection";
@@ -62,6 +63,7 @@ function Row({ r, handle, upd, del, sync }: { r: KR; handle: React.ReactNode; up
 
 type Props = { s: State; up: (p: Partial<State>) => void; setRows: SetRows; setSlots: (fn: (l: Slot[]) => Slot[]) => void; sync: Sync; copy: (t: string) => void; wa: (t: string) => void; toast: (m: string) => void; ns: string; brand: Brand | null; confirm: (a: Ask) => void };
 export default function KaloriTab({ s, up, setRows, setSlots, sync, copy, wa, toast, ns, brand, confirm }: Props) {
+  const guard = useSendGuard();
   const d = cur(s), pola = s.meal === "Breakfast" || s.meal === "Dinner";
   const upd = (id: string, p: Partial<KR>) => setRows((l) => l.map((x) => (x.id === id ? { ...x, ...p } : x)));
   const info = kaloriInfo(s), report = kaloriReport(s), warna = warnaMessage(s);
@@ -116,7 +118,7 @@ export default function KaloriTab({ s, up, setRows, setSlots, sync, copy, wa, to
         </div>
         <div className="acts">
           <button type="button" onClick={() => copy(report)}>Salin teks</button>
-          <button type="button" className="p" onClick={() => wa(report)}>Kirim teks ke WhatsApp</button>
+          <button type="button" className="p" onClick={() => guard(() => wa(report))}>Kirim teks ke WhatsApp</button>
         </div>
       </section>
       <section>
@@ -124,7 +126,7 @@ export default function KaloriTab({ s, up, setRows, setSlots, sync, copy, wa, to
         <textarea readOnly value={warna} rows={2} />
         <div className="acts">
           <button type="button" onClick={() => copy(warna)}>Salin pesan</button>
-          <button type="button" className="p" onClick={() => wa(warna)}>Teks saja ke WhatsApp</button>
+          <button type="button" className="p" onClick={() => guard(() => wa(warna))}>Teks saja ke WhatsApp</button>
         </div>
       </section>
     </>

@@ -2,6 +2,7 @@
 import { cur, KS, lowScores, Origin, SKOR, skorOf, State, Sync, testFoodReport, TF } from "@/lib/report";
 import { pad, uid } from "@/lib/text";
 import NameInput from "./NameInput";
+import { useSendGuard } from "./SendGuard";
 import { SortableList } from "./Sortable";
 import TfCollage from "./TfCollage";
 
@@ -35,7 +36,7 @@ function Rows({ list, set, aria, sync, origin, fmt }: { list: TF[]; set: SetList
 
 type Props = { s: State; up: (p: Partial<State>) => void; setList: (k: "menu" | "snack" | "buah") => SetList; sync: Sync; copy: (t: string) => void; wa: (t: string) => void; toast: (m: string) => void; ns: string };
 export default function TestFoodTab({ s, up, setList, sync, copy, wa, toast, ns }: Props) {
-  const d = cur(s), fmt = s.tfFmt === 1 ? 1 : 2;
+  const d = cur(s), fmt = s.tfFmt === 1 ? 1 : 2, guard = useSendGuard();
   const add = (k: "menu" | "snack" | "buah") => setList(k)((l) => [...l, { id: uid(), n: "", k: "Ok", sc: 5 }]);
   const text = testFoodReport(s);
   const dinner = s.meal === "Dinner";
@@ -105,7 +106,7 @@ export default function TestFoodTab({ s, up, setList, sync, copy, wa, toast, ns 
         <textarea id="pv" readOnly value={text} />
         <div className="acts">
           <button type="button" onClick={() => copy(text)}>Salin teks</button>
-          <button type="button" className="p" onClick={() => wa(text)}>Kirim teks ke WhatsApp</button>
+          <button type="button" className="p" onClick={() => guard(() => wa(text))}>Kirim teks ke WhatsApp</button>
         </div>
       </section>
       <TfCollage text={text} date={s.dt} toast={toast} ns={ns} meal={s.meal} />

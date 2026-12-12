@@ -123,3 +123,24 @@ export function warnaMessage(s: State) {
   const p = dateParts(s.dt);
   return `${withSite("Kode warna makanan " + s.meal, siteText(s, "site"))}\n${p.hari}, ${pad(p.d)} ${p.m} ${p.y}`;
 }
+
+// Kolom yang belum diisi, untuk konfirmasi sebelum mengirim. tab "tf" = Test Food, "kal" = Menu & Kalori.
+export function emptyFields(s: State, tab: "tf" | "kal"): string[] {
+  const d = cur(s), out: string[] = [], jn = s.jn.trim();
+  if (!jn) out.push("Jenis menu (Info umum)");
+  else if (jn.toLowerCase() !== "reguler" && !s.tema?.trim()) out.push(`Nama menu ${jn} (Info umum)`);
+  if (s.meal === "Dinner" && s.live && !s.liveMenu.trim()) out.push("Menu Live Cooking (Info umum)");
+  const names = (l: { n: string }[], what: string) => l.forEach((r, i) => { if (!r.n.trim()) out.push(`Nama ${what} ${i + 1}`); });
+  if (tab === "tf") {
+    if (!d.menu.length) out.push("Daftar menu masih kosong");
+    names(d.menu, "menu");
+    if (s.meal === "Dinner") { names(d.snack, "snack"); names(d.buah, "buah"); }
+    if (s.pukul && !s.jam) out.push("Jam (Pukul)");
+    if (!s.ks.trim()) out.push("Kesimpulan");
+  } else {
+    if (!d.rows.length) out.push("Daftar makanan masih kosong");
+    d.rows.forEach((r, i) => { if (!r.n.trim()) out.push(`Nama makanan ${i + 1}`); else if (num(r.kkal) == null) out.push(`Kalori ${toTitle(r.n)}`); });
+    if (s.meal === "Breakfast" || s.meal === "Dinner") names(d.slots, "menu poster");
+  }
+  return out;
+}

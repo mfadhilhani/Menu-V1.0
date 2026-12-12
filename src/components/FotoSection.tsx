@@ -4,9 +4,11 @@ import { blobOf, drawRowCollage } from "@/lib/canvas";
 import { usePhotoList } from "@/lib/photos";
 import { copyText, openWa, shareFiles } from "@/lib/share";
 import { SortableList } from "./Sortable";
+import { useSendGuard } from "./SendGuard";
 
 // Foto untuk dikirim bersama laporan kalori (opsional digabung jadi satu baris kolase).
 export default function FotoSection({ text, toast, ns }: { text: string; toast: (m: string) => void; ns: string }) {
+  const guard = useSendGuard();
   const ph = usePhotoList(ns + "foto");
   const [col, setCol] = useState(true);
   const send = async () => {
@@ -38,7 +40,7 @@ export default function FotoSection({ text, toast, ns }: { text: string; toast: 
       </SortableList>
       {ph.items.length > 1 && <p className="hint">Tahan dan geser ⠿ untuk memindah urutan foto.</p>}
       <div className="acts">
-        <button type="button" className="p" onClick={send}>Kirim foto + laporan kalori ke WhatsApp</button>
+        <button type="button" className="p" onClick={() => guard(send)}>Kirim foto + laporan kalori ke WhatsApp</button>
         <button type="button" onClick={async () => toast((await copyText(text)) ? "Teks disalin" : "Gagal menyalin")}>Salin teks</button>
       </div>
     </section>

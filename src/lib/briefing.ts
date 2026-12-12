@@ -167,10 +167,12 @@ export function sanitizeBrief(raw: unknown): Brief {
   const cu = r.custom && typeof r.custom === "object" ? (r.custom as Record<string, unknown>) : {};
   const date = typeof r.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : d.date;
   const base = { teams: hasTeams ? teams : d.teams, custom: { materi: strs(cu.materi, 30), alasan: flat(cu.alasan, 30) } };
+  // Hari baru: briefing kembali ke isian bawaan (jumlah peserta kosong, supaya rekap Laporan tidak menyalin angka kemarin).
+  // Materi dan poin yang pernah diketik sendiri tetap ada di daftar pilihan.
+  if (date < d.date) return { ...d, custom: base.custom };
   const alasan = hasTeams ? flat(r.alasan, 40).filter((p) => poolAlasan(base).includes(p)) : d.alasan;
   return {
-    // Tanggal dari hari lalu diganti hari ini; pilihan materi dan alasan tetap dipakai.
-    date: date < d.date ? d.date : date,
+    date,
     lok: str("lok", 60), fas: str("fas", 80), tim: str("tim", 80), rev: str("rev", 60), plan: str("plan", 300), jml: str("jml", 6).replace(/\D/g, ""), gr: str("gr", 200),
     materi: Array.isArray(r.materi) ? strs(r.materi) : d.materi, teams: base.teams, alasan, custom: base.custom,
   };

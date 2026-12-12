@@ -1,17 +1,20 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import JSZip from "jszip";
 import { blobOf, drawGramCollage } from "@/lib/canvas";
 import { gramasiText, pmDefault, pmOf, pmRows, PM, PMeal, rowLabel, tfIdx, zipName } from "@/lib/gramasi";
 import { useSlotPhotos } from "@/lib/photos";
 import { num } from "@/lib/text";
-import type { State } from "@/lib/report";
+import type { MealKey, State, Sync } from "@/lib/report";
+import NameInput from "../NameInput";
 import type { Ask } from "../Confirm";
 import { copyText, saveBlob, sendImage } from "@/lib/share";
 
-// Form Gramasi Packmeal (Lunch / Supper), ada di kelompok Menu (tanggal dan site dari Info umum): 8 baris nama + gramasi + foto timbangan. Nama baris 2-5 mengikuti Test Food
-// (mengetik di sini juga mengubah Test Food). Foto disimpan per kotak dan ikut tersinkron antar perangkat (lib/imgsync.ts).
-export default function Gramasi({ s, setS, ns, toast, confirm }: { s: State; setS: (fn: (p: State) => State) => void; ns: string; toast: (m: string) => void; confirm: (a: Ask) => void }) {
+// Form Gramasi Packmeal (Lunch / Supper), ada di kelompok Menu (tanggal dan site dari Info umum): 8 baris nama + gramasi + foto timbangan. Nama baris 2-5 adalah
+// menu Test Food waktu makan itu: mengetik di sini langsung mengubah Test Food dan Menu & Kalori (sama seperti mengetik di Test Food).
+// Kolom nama memakai saran dari data makanan. Foto disimpan per kotak dan ikut tersinkron antar perangkat (lib/imgsync.ts).
+type Props = { s: State; setS: (fn: (p: State) => State) => void; syncOf: (m: MealKey) => Sync; ns: string; toast: (m: string) => void; confirm: (a: Ask) => void };
+export default function Gramasi({ s, setS, syncOf, ns, toast, confirm }: Props) {
   const p = pmOf(s), rows = pmRows(s, p);
   const ids = useMemo(() => rows.map((r) => `${ns}gram-${p.meal[0]}-${r.no}`), [ns, p.meal]); // eslint-disable-line react-hooks/exhaustive-deps
   const ph = useSlotPhotos(ids);
@@ -20,11 +23,16 @@ export default function Gramasi({ s, setS, ns, toast, confirm }: { s: State; set
 
   const setPm = (patch: Partial<PM>) => setS((x) => ({ ...x, pm: { ...pmOf(x), ...patch } }));
   const edit = (k: "n" | "g", i: number, v: string) => setS((x) => { const q = pmOf(x); return { ...x, pm: { ...q, [k]: q[k].map((o, j) => (j === i ? v : o)) } }; });
-  // Baris 2-5: nama ada di Test Food.
-  const editTf = (i: number, v: string) => setS((x) => {
-    const m = pmOf(x).meal, md = x.md[m], k = tfIdx(md.menu, i);
-    return k < 0 ? x : { ...x, md: { ...x.md, [m]: { ...md, menu: md.menu.map((r, j) => (j === k ? { ...r, n: v } : r)) } } };
-  });
+  // Baris 2-5: nama ada di Test Food. Baris berpasangan (sid) diubah lewat sync supaya Menu & Kalori ikut berubah.
+  const tfRow = (i: number) => { const menu = s.md[p.meal]?.menu ?? []; return menu[tfIdx(menu, i)]; };
+  const editTf = (i: number, v: string) => {
+    const sid = tfRow(i)?.sid;
+    if (sid) { syncOf(p.meal).name("menu", sid, v); return; }
+    setS((x) => {
+      const md = x.md[p.meal], k = tfIdx(md.menu, i);
+      return k < 0 ? x : { ...x, md: { ...x.md, [p.meal]: { ...md, menu: md.menu.map((r, j) => (j === k ? { ...r, n: v } : r)) } } };
+    });
+  };
 
   const has = rows.map((_, i) => !!ph.map[ids[i]]);
   const have = has.filter(Boolean).length;
@@ -39,12 +47,22 @@ export default function Gramasi({ s, setS, ns, toast, confirm }: { s: State; set
     return blobOf(cv, "image/jpeg", 0.88);
   };
 
-  // Pratinjau kolase; dibuat ulang (tertunda sebentar) setiap foto atau label berubah.
+  // Pratinjau kolase; dibuat ulang (tertunda sebentar) setiap foto atau label berubah. Hasilnya disimpan untuk tombol Kirim:
+  // menu bagikan HP hanya mau dibuka langsung dari ketukan, jadi kolase tidak boleh baru disusun setelah tombol diketuk
+  // (kalau begitu gambar tidak ikut terkirim, hanya teksnya).
+  const ready = useRef<{ gen: number; blob: Blob } | null>(null), gen = useRef(0);
   useEffect(() => {
+    const g = ++gen.current;
+    ready.current = null;
     if (!have) { setPv(null); return; }
     let dead = false, url: string | null = null;
     const t = setTimeout(async () => {
-      try { const b = await collage(); if (!dead) { url = URL.createObjectURL(b); setPv(url); } } catch { if (!dead) setPv(null); }
+      try {
+        const b = await collage();
+        if (dead) return;
+        ready.current = { gen: g, blob: b };
+        url = URL.createObjectURL(b); setPv(url);
+      } catch { if (!dead) setPv(null); }
     }, 200);
     return () => { dead = true; clearTimeout(t); if (url) URL.revokeObjectURL(url); };
   }, [ph.map, labelSig]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -59,8 +77,10 @@ export default function Gramasi({ s, setS, ns, toast, confirm }: { s: State; set
   const base = `gramasi-packmeal-${p.meal.toLowerCase()}-${s.dt}`;
   const send = async () => {
     if (!have) { toast((await copyText(text)) ? "Belum ada foto. Teks disalin." : "Belum ada foto"); return; }
+    const r = ready.current;
+    if (!r || r.gen !== gen.current) { toast("Kolase masih disiapkan. Tunggu pratinjau muncul, lalu ketuk Kirim lagi."); return; }
     setBusy(true);
-    try { await sendImage(await collage(), base + ".jpg", text, toast); } catch { toast("Kolase gagal disusun. Coba foto yang lebih kecil."); } finally { setBusy(false); }
+    try { await sendImage(r.blob, base + ".jpg", text, toast); } finally { setBusy(false); }
   };
   const zip = async () => {
     if (!have) { toast("Belum ada foto"); return; }
@@ -99,8 +119,11 @@ export default function Gramasi({ s, setS, ns, toast, confirm }: { s: State; set
                 </select>
               )}
               {i === 7 && !p.buah ? null : (
-                <input aria-label={`Nama nomor ${r.no}`} value={r.fixed ? (s.md[p.meal]?.menu[tfIdx(s.md[p.meal]?.menu ?? [], i)]?.n ?? "") : p.n[i]} placeholder={i === 7 ? "Nama buah" : r.name || "Nama makanan"}
-                  onChange={(e) => (r.fixed ? editTf(i, e.target.value) : edit("n", i, e.target.value))} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <NameInput label={`Nama nomor ${r.no}`} value={r.fixed ? (tfRow(i)?.n ?? "") : p.n[i]} placeholder={i === 7 ? "Nama buah" : r.name || "Nama makanan"}
+                    onChange={(v) => (r.fixed ? editTf(i, v) : edit("n", i, v))}
+                    onFood={(f) => { const sid = r.fixed ? tfRow(i)?.sid : undefined; if (sid) syncOf(p.meal).food(sid, f); else if (r.fixed) editTf(i, f.nama); else edit("n", i, f.nama); }} />
+                </div>
               )}
             </div>
             <input aria-label={`Gramasi nomor ${r.no} (gram)`} className={r.ok == null ? undefined : r.ok ? "gr-ok" : "gr-no"} inputMode="decimal" placeholder="gr" value={p.g[i]} onChange={(e) => edit("g", i, e.target.value)} />

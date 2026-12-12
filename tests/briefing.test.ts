@@ -97,9 +97,15 @@ test("daftar materi memuat ketikan sendiri tanpa duplikat", () => {
   assert.ok(daftarMateri(b).includes("Materi baru"));
 });
 
-test("sanitizeBrief: data rusak jadi bawaan, tim tak dikenal dibuang, tanggal lama jadi hari ini", () => {
+test("sanitizeBrief: hari baru kembali ke bawaan, materi ketik sendiri tetap di daftar", () => {
+  const s = sanitizeBrief({ date: "2020-01-01", jml: "12", materi: ["A"], custom: { materi: ["Materi saya"], alasan: [] } });
+  assert.deepEqual({ ...s, custom: undefined }, { ...defaultBrief(), custom: undefined });
+  assert.deepEqual(s.custom.materi, ["Materi saya"]);
+});
+
+test("sanitizeBrief: data rusak jadi bawaan, tim tak dikenal dibuang", () => {
   assert.deepEqual(sanitizeBrief(null).materi, MATERI_UTAMA);
-  const s = sanitizeBrief({ date: "2020-01-01", jml: "12abc", materi: ["A", 5, "  B  "], teams: ["driver", "xx"], alasan: [timById("driver")!.alasan[0], "bukan poin tim"] });
+  const s = sanitizeBrief({ date: defaultBrief().date, jml: "12abc", materi: ["A", 5, "  B  "], teams: ["driver", "xx"], alasan: [timById("driver")!.alasan[0], "bukan poin tim"] });
   assert.equal(s.date, defaultBrief().date);
   assert.equal(s.jml, "12");
   assert.deepEqual(s.materi, ["A", "B"]);

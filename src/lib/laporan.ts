@@ -25,12 +25,8 @@ export const defaultLaporan = (today: string): Laporan => ({
   area: "BCP – Monitoring Area Camp Pelangi", lokasi: "BCP Camp Pelangi", observer: "Fadhil", pengawas: "",
   jenis: "negatif", temuan: "", tindakan: "", status: "Close",
 });
-// Isian laporan hari baru: semua isi harian dikosongkan (shift malam, kegiatan, temuan, pengawas), sedangkan data
-// yang jarang berubah (Safe Day, observer, area, lokasi, nama kegiatan terakhir) dibawa dari laporan sebelumnya.
-export const dailyLaporan = (prev: Laporan, today: string): Laporan => ({
-  ...defaultLaporan(today), safe: prev.safe, observer: prev.observer, area: prev.area, lokasi: prev.lokasi,
-  kegiatan: { on: false, judul: prev.kegiatan.judul },
-});
+// Isian laporan hari baru: kembali ke isian bawaan (permintaan pengguna: semua default tiap ganti hari).
+export const dailyLaporan = (_prev: Laporan, today: string): Laporan => defaultLaporan(today);
 const s = (v: unknown, d: string, max = 200) => (typeof v === "string" ? v.slice(0, max) : d);
 export function sanitizeLaporan(raw: unknown, today: string): Laporan {
   const d = defaultLaporan(today);

@@ -10,12 +10,14 @@ import { norm, num, toTitle } from "@/lib/text";
 import { useFoods } from "./FoodsContext";
 import NameInput from "./NameInput";
 import { SortableList } from "./Sortable";
+import { useSendGuard } from "./SendGuard";
 
 type SetSlots = (fn: (l: Slot[]) => Slot[]) => void;
 // ns = awalan site pada kunci foto ("" untuk BCP), brand = identitas site selain BCP (null untuk BCP).
 type Props = { s: State; setSlots: SetSlots; sync: Sync; toast: (m: string) => void; ns: string; brand: Brand | null };
 
 export default function PosterSection({ s, setSlots, sync, toast, ns, brand }: Props) {
+  const guard = useSendGuard();
   const meal = s.meal as Meal, dinner = meal === "Dinner";
   const slots = cur(s).slots, set = setSlots;
   const { foods, patchFood, addManual } = useFoods();
@@ -199,8 +201,8 @@ export default function PosterSection({ s, setSlots, sync, toast, ns, brand }: P
         <button type="button" onClick={() => download("poster")}>Unduh poster biasa</button>
         <button type="button" disabled={!hasKolase} onClick={() => download("kolase")}>Unduh poster kode warna</button>
         {dinner && ns === "" && <button type="button" disabled={!hasKolase} onClick={async () => { if (await files("kolase")) toast("Kode Warna Dinner disimpan ke Laporan"); }}>Simpan ke Laporan (Kode Warna Dinner)</button>}
-        <button type="button" className="p" onClick={() => send("poster")}>Kirim poster biasa + laporan kalori ke WhatsApp</button>
-        <button type="button" className="p" disabled={!hasKolase} onClick={() => send("kolase")}>Kirim poster kode warna + pesan kode warna ke WhatsApp</button>
+        <button type="button" className="p" onClick={() => guard(() => send("poster"))}>Kirim poster biasa + laporan kalori ke WhatsApp</button>
+        <button type="button" className="p" disabled={!hasKolase} onClick={() => guard(() => send("kolase"))}>Kirim poster kode warna + pesan kode warna ke WhatsApp</button>
       </div>
       <h3 className="ph">Video untuk TV (MP4)</h3>
       <p className="hint">Urutan: sampul (jenis menu, site, dan logo site dari Info umum), kartu kode warna tiap menu, lalu penutup “Selamat Menikmati”. 5 detik per gambar, ukuran 1920×1080. Video dibuat di server, jadi hasilnya sama di semua HP.</p>

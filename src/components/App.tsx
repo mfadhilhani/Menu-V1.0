@@ -8,7 +8,7 @@ import { JENIS } from "@/lib/options";
 import { pmDefault, pmOf } from "@/lib/gramasi";
 import { applyRemote, bindImgSync } from "@/lib/imgsync";
 import { setPhotoServer } from "@/lib/photolib";
-import { DEFAULT_SITE, isDefaultSite, KR, KS, MealData, MealKey, siteKey, siteName, Slot, State, Sync, synced, TF } from "@/lib/report";
+import { DEFAULT_SITE, emptyFields, isDefaultSite, KR, KS, MealData, MealKey, siteKey, siteName, Slot, State, Sync, synced, TF } from "@/lib/report";
 import { dateParts, mealByHour, norm, pad, workDay } from "@/lib/text";
 import ComboInput from "./ComboInput";
 import Confirm, { Ask } from "./Confirm";
@@ -17,6 +17,7 @@ import KaloriTab from "./KaloriTab";
 import Login from "./Login";
 import Tour, { TOUR_KEY } from "./Tour";
 import Zoom from "./Zoom";
+import { SendGuard } from "./SendGuard";
 import PhotoLibSection from "./PhotoLibSection";
 import RiwayatTab from "./RiwayatTab";
 import Gramasi from "./harian/Gramasi";
@@ -94,11 +95,12 @@ export default function App() {
   useEffect(() => { if (loaded) savePrefs({ ...prefs, tab: s.tab, site: s.site, sxi: s.sxi }); }, [loaded, prefs, s.tab, s.site, s.sxi]);
 
   const up = useCallback((p: Partial<State>) => setS((x) => ({ ...x, ...p })), []);
-  const setMD = useCallback((fn: (d: MealData, m: MealKey) => MealData) => setS((x) => { const m = (x.meal in x.md ? x.meal : "Breakfast") as MealKey; return { ...x, md: { ...x.md, [m]: fn(x.md[m], m) } }; }), []);
+  // meal: waktu makan yang diubah (bawaan: yang dipilih di Info umum). Gramasi memakai Lunch/Supper miliknya sendiri.
+  const setMD = useCallback((fn: (d: MealData, m: MealKey) => MealData, meal?: MealKey) => setS((x) => { const m = (meal ?? (x.meal in x.md ? x.meal : "Breakfast")) as MealKey; return { ...x, md: { ...x.md, [m]: fn(x.md[m], m) } }; }), []);
   const setList = useCallback((k: "menu" | "snack" | "buah") => (fn: (l: TF[]) => TF[]) => setMD((d) => ({ ...d, [k]: fn(d[k]) })), [setMD]);
   const setSlots = useCallback((fn: (l: Slot[]) => Slot[]) => setMD((d) => ({ ...d, slots: fn(d.slots) })), [setMD]);
   const setRows = useCallback((fn: (l: KR[]) => KR[]) => setMD((d) => ({ ...d, rows: fn(d.rows) })), [setMD]);
-  const sync = useMemo<Sync>(() => ({
+  const syncOf = useCallback((meal?: MealKey): Sync => ({
     name: (origin, sid, v) => setMD((d) => ({
       ...d,
       menu: d.menu.map((r) => (r.sid === sid ? { ...r, n: v } : r)),
@@ -106,7 +108,7 @@ export default function App() {
       buah: d.buah.map((r) => (r.sid === sid ? { ...r, n: v } : r)),
       rows: d.rows.map((r) => (r.sid !== sid ? r : origin === "rows" ? { ...r, n: v, pf: false } : { ...r, n: v, kkal: "", ic: undefined, pf: false })),
       slots: d.slots.map((r) => (r.sid !== sid ? r : origin === "slots" ? { ...r, n: v } : { ...r, n: v, kkal: "", desc: "" })),
-    })),
+    }), meal),
     food: (sid, f) => setMD((d, m) => {
       const kk = f.kkal != null ? String(f.kkal).replace(".", ",") : "";
       return {
@@ -117,13 +119,14 @@ export default function App() {
         rows: d.rows.map((r) => (r.sid === sid ? { ...r, n: f.nama, kkal: kk, ic: f.ikon || r.ic, pf: false } : r)),
         slots: d.slots.map((r) => (r.sid === sid ? { ...r, n: f.nama, kkal: kk, desc: m === "Dinner" ? f.deskripsi || "" : r.desc } : r)),
       };
-    }),
+    }, meal),
     kkal: (sid, v) => setMD((d) => ({
       ...d,
       rows: d.rows.map((r) => (r.sid === sid ? { ...r, kkal: v, pf: false } : r)),
       slots: d.slots.map((r) => (r.sid === sid ? { ...r, kkal: v } : r)),
-    })),
+    }), meal),
   }), [setMD]);
+  const sync = useMemo(() => syncOf(), [syncOf]);
   const toast = useCallback((m: string) => { setMsg(m); clearTimeout(timer.current); timer.current = setTimeout(() => setMsg(""), 3200); }, []);
 
   // ---------- site dan sinkronisasi ----------
@@ -296,10 +299,21 @@ export default function App() {
     setAdding(false);
     if (v === DEFAULT_SITE) switchSite(DEFAULT_SITE, ""); else switchSite("__x", v.slice(2));
   };
+  // Sebelum mengirim dari Test Food / Menu & Kalori: tampilkan kolom yang masih kosong supaya tidak terlupa.
+  const guard = (run: () => void) => {
+    const miss = s.tab === "tf" || s.tab === "kal" ? emptyFields(s, s.tab) : [];
+    if (!miss.length) { run(); return; }
+    setAsk({
+      title: "Ada kolom yang belum diisi",
+      body: <><ul>{miss.slice(0, 8).map((m) => <li key={m}>{m}</li>)}</ul>{miss.length > 8 && <p>dan {miss.length - 8} lainnya.</p>}<p>Tetap kirim sekarang?</p></>,
+      actions: [{ label: "Tetap kirim", kind: "p", run }],
+      cancel: "Isi dulu",
+    });
+  };
   const customSites = [...prefs.sites, ...(s.site === "__x" && s.sxi && !prefs.sites.some((x) => norm(x) === norm(s.sxi)) ? [s.sxi] : [])];
 
   return (
-    <>
+    <SendGuard.Provider value={guard}>
       {tour && <Tour onClose={endTour} />}
       <Zoom />
       <header>
@@ -447,7 +461,7 @@ export default function App() {
             )}
             {s.tab === "tf" && <TestFoodTab s={s} up={up} setList={setList} sync={sync} copy={copy} wa={wa} toast={toast} ns={ns} />}
             {s.tab === "kal" && <KaloriTab s={s} up={up} setRows={setRows} setSlots={setSlots} sync={sync} copy={copy} wa={wa} toast={toast} ns={ns} brand={brand} confirm={setAsk} />}
-            {s.tab === "gram" && <Gramasi s={s} setS={setS} ns={ns} toast={toast} confirm={setAsk} />}
+            {s.tab === "gram" && <Gramasi s={s} setS={setS} syncOf={syncOf} ns={ns} toast={toast} confirm={setAsk} />}
             {s.tab === "his" && (
               <>
                 <div className="acts" style={{ margin: "0 0 12px" }}>
@@ -466,6 +480,6 @@ export default function App() {
       </main>
       <div id="toast" className={msg ? "on" : ""} role="status">{msg}</div>
       {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
-    </>
+    </SendGuard.Provider>
   );
 }

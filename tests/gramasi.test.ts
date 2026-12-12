@@ -63,3 +63,16 @@ test("gramasi: nomor tanpa foto tidak masuk teks chat", () => {
   assert.match(t, /Nasi Putih/); assert.match(t, /Kerupuk/);
   assert.ok(!t.includes("Sambal") && !t.includes("Agar-agar"));
 });
+
+test("emptyFields: kolom kosong Test Food dan Menu & Kalori terdeteksi", async () => {
+  const { emptyFields } = await import("@/lib/report");
+  const s = supper();
+  s.md.Supper.menu[1].n = "";
+  s.ks = "";
+  const tf = emptyFields(s, "tf");
+  assert.ok(tf.includes("Nama menu 2") && tf.includes("Kesimpulan"));
+  s.md.Supper.menu.forEach((r) => (r.n = r.n || "x")); s.ks = "ok";
+  assert.deepEqual(emptyFields(s, "tf"), []);
+  s.md.Supper.rows = [{ id: "a", n: "Nasi", kkal: "", gram: "" }];
+  assert.deepEqual(emptyFields(s, "kal"), ["Kalori Nasi"]);
+});

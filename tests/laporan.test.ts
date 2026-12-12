@@ -144,7 +144,7 @@ test("nama berkas: Safety Daily Report DPS <tanggal> dan Summary Briefing <bulan
   assert.equal(rekapName("2026-11-14"), "Summary Briefing November 26");
 });
 
-test("dailyLaporan: hari baru mengosongkan isian harian, data tetap dibawa", () => {
+test("dailyLaporan: hari baru kembali ke isian bawaan", () => {
   const prev = { ...L(), malam: true, pengawas: "Budi", temuan: "x", tindakan: "y", jenis: "positif" as const, status: "Open" as const,
     safe: { day: "600", hours: "18000", lti: "Never" }, observer: "Rina", kegiatan: { on: true, judul: "Kerja bakti" } };
   const n = dailyLaporan(prev, "2026-11-02");
@@ -152,6 +152,5 @@ test("dailyLaporan: hari baru mengosongkan isian harian, data tetap dibawa", () 
   assert.equal(n.malam, false);
   assert.equal(n.pengawas, ""); assert.equal(n.temuan, ""); assert.equal(n.tindakan, "");
   assert.equal(n.jenis, "negatif"); assert.equal(n.status, "Close");
-  assert.equal(n.kegiatan.on, false); assert.equal(n.kegiatan.judul, "Kerja bakti");
-  assert.deepEqual(n.safe, prev.safe); assert.equal(n.observer, "Rina");
+  assert.deepEqual(n, defaultLaporan("2026-11-02"));
 });

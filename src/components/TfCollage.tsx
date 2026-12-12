@@ -7,9 +7,11 @@ import { usePhotoList } from "@/lib/photos";
 import { openWa, saveBlob, shareFiles } from "@/lib/share";
 import PhotoEdit from "./PhotoEdit";
 import { SortableList } from "./Sortable";
+import { useSendGuard } from "./SendGuard";
 
 // meal + lap: di Site BCP, kolase yang dikirim atau diunduh otomatis masuk ke Laporan (slide Daily Activity, Organolpetik <waktu makan>).
 export default function TfCollage({ text, date, toast, ns, meal }: { text: string; date: string; toast: (m: string) => void; ns: string; meal: string }) {
+  const guard = useSendGuard();
   const org = ns === "" && ["Breakfast", "Lunch", "Dinner"].includes(meal) ? (`org-${meal}` as LapSlot) : null;
   useLapVersion();
   useEffect(() => { if (org) loadLapImages(); }, [org]);
@@ -59,7 +61,7 @@ export default function TfCollage({ text, date, toast, ns, meal }: { text: strin
       {org && <p className="hint">{saved ? `✓ Organolpetik ${meal} sudah ada di tab Laporan (${new Date(saved.at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}). Kirim atau unduh lagi untuk memperbarui.` : `Saat kolase dikirim atau diunduh, otomatis masuk ke tab Laporan (Organolpetik ${meal}).`}</p>}
       <div className="acts">
         <button type="button" disabled={!n} onClick={async () => { const f = await file(); if (f) { saveBlob(f, f.name); toast("Kolase disimpan"); } }}>Unduh kolase</button>
-        <button type="button" className="p" onClick={async () => { if (!n) { openWa(text); return; } const f = await file(); if (f) await shareFiles([f], text, toast); }}>
+        <button type="button" className="p" onClick={() => guard(async () => { if (!n) { openWa(text); return; } const f = await file(); if (f) await shareFiles([f], text, toast); })}>
           {n ? "Kirim kolase + laporan ke WhatsApp" : "Kirim teks ke WhatsApp"}
         </button>
       </div>
