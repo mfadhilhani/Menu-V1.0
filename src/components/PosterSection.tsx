@@ -154,12 +154,6 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
     <section>
       <h2>Poster menu {meal} ({slots.length} menu)</h2>
       <div className="g1">
-        <label htmlFor="pt">Desain poster</label>
-        <select id="pt" value={tpl} onChange={(e) => up({ pt: { ...s.pt, [meal]: Number(e.target.value) } })}>
-          {TEMPLATE_NAMES.map((t, i) => <option key={t} value={i}>{t}</option>)}
-        </select>
-      </div>
-      <div className="g1">
         {Array.from({ length: EXTRA_MAX }, (_, i) => i + 1).map((k) => (
           <label key={k} className="chk"><input type="checkbox" checked={hasX(k)} onChange={(e) => toggleX(k, e.target.checked)} /> Menu extra {k} (poster memanjang ke bawah)</label>
         ))}
@@ -200,6 +194,12 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
       </div>
       {brand && <div className="note">Poster, kolase, dan video memakai tulisan <b>Site {brand.site}</b>{brand.logo ? " dan logo site ini" : " tanpa logo DH (unggah logo di Info umum kalau ada)"}.</div>}
       <h3 className="ph">Poster biasa</h3>
+      <p className="hint" style={{ margin: "0 0 6px" }}>Pilih desain poster {meal}:</p>
+      <div className="seg" role="radiogroup" aria-label={`Desain poster ${meal}`}>
+        {TEMPLATE_NAMES.map((t, i) => (
+          <button key={t} type="button" role="radio" aria-checked={tpl === i} className={tpl === i ? "on" : ""} onClick={() => up({ pt: { ...s.pt, [meal]: i } })}>{t}</button>
+        ))}
+      </div>
       <canvas ref={poster} className="cvs narrow" />
       <h3 className="ph">Poster kode warna (kolase)</h3>
       <canvas ref={kolase} className="cvs" hidden={!hasKolase} />

@@ -374,7 +374,7 @@ export default function App() {
                 <ol>
                   <li><b>Cek Info umum</b>: site, waktu makan, tanggal, jenis menu. Isian tersimpan otomatis.</li>
                   <li><b>Test Food</b>: ketik nama menu (saran muncul saat mengetik), pilih nilai 1-5, lalu salin atau kirim ke WhatsApp.</li>
-                  <li><b>Menu &amp; Kalori</b> (Breakfast dan Dinner): menu yang sama sudah terisi. Tambah foto untuk poster, kolase kode warna, dan video TV.</li>
+                  <li><b>Menu &amp; Kalori</b> (Breakfast dan Dinner): menu yang sama sudah terisi. Tambah foto untuk poster, kolase kode warna, dan video TV. Desain poster dipilih di atas pratinjau “Poster biasa”.</li>
                   <li><b>Harian</b>: Briefing (pilih materi dan alasan per tim), Daftar Hadir, Dokumentasi, Hygiene, Packmeal. <b>Terima</b>: penerimaan barang. <b>Scan</b>: luruskan foto dokumen.</li>
                   <li><b>Riwayat</b>: periksa dan betulkan kalori, ikon, dan deskripsi makanan; lihat dan hapus simpanan foto menu.</li>
                 </ol>
