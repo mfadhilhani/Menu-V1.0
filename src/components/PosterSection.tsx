@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { blobOf, Brand, drawKolase, drawPoster, EXTRA_MAX, Meal, SlotView, SLOT_COUNT, tvFrames } from "@/lib/canvas";
+import { blobOf, Brand, drawKolase, drawPoster, EXTRA_MAX, Meal, SlotView, SLOT_COUNT, TEMPLATE_NAMES, tvFrames } from "@/lib/canvas";
 import { setLapImage } from "@/lib/laporanStore";
 import { libDel, libGet, libPut } from "@/lib/photolib";
 import { useSlotPhotos } from "@/lib/photos";
@@ -14,12 +14,13 @@ import { useSendGuard } from "./SendGuard";
 
 type SetSlots = (fn: (l: Slot[]) => Slot[]) => void;
 // ns = awalan site pada kunci foto ("" untuk BCP), brand = identitas site selain BCP (null untuk BCP).
-type Props = { s: State; setSlots: SetSlots; sync: Sync; toast: (m: string) => void; ns: string; brand: Brand | null };
+type Props = { s: State; up: (p: Partial<State>) => void; setSlots: SetSlots; sync: Sync; toast: (m: string) => void; ns: string; brand: Brand | null };
 
-export default function PosterSection({ s, setSlots, sync, toast, ns, brand }: Props) {
+export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand }: Props) {
   const guard = useSendGuard();
   const meal = s.meal as Meal, dinner = meal === "Dinner";
   const slots = cur(s).slots, set = setSlots;
+  const tpl = Math.min(TEMPLATE_NAMES.length - 1, Math.max(0, Math.round(s.pt?.[meal] ?? 0)));
   const { foods, patchFood, addManual } = useFoods();
   const photos = useSlotPhotos(Object.values(s.md).flatMap((m) => m.slots).map((x) => ns + x.id));
   const poster = useRef<HTMLCanvasElement>(null), kolase = useRef<HTMLCanvasElement>(null);
@@ -42,12 +43,12 @@ export default function PosterSection({ s, setSlots, sync, toast, ns, brand }: P
     dropVid();
     const t = setTimeout(async () => {
       try {
-        if (poster.current) await drawPoster(poster.current, meal, views, brand);
+        if (poster.current) await drawPoster(poster.current, meal, views, brand, tpl);
         if (kolase.current) setHasKolase(await drawKolase(kolase.current, views, brand));
       } catch (e) { console.error("[poster]", e); }
     }, 150);
     return () => clearTimeout(t);
-  }, [meal, slots, photos.map, brand, ns]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [meal, slots, photos.map, brand, ns, tpl]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- simpanan foto per nama menu ----------
   // Foto yang dipasang untuk suatu menu disimpan dengan kunci nama menu itu, dan dipasang lagi otomatis saat nama
@@ -152,6 +153,12 @@ export default function PosterSection({ s, setSlots, sync, toast, ns, brand }: P
   return (
     <section>
       <h2>Poster menu {meal} ({slots.length} menu)</h2>
+      <div className="g1">
+        <label htmlFor="pt">Desain poster</label>
+        <select id="pt" value={tpl} onChange={(e) => up({ pt: { ...s.pt, [meal]: Number(e.target.value) } })}>
+          {TEMPLATE_NAMES.map((t, i) => <option key={t} value={i}>{t}</option>)}
+        </select>
+      </div>
       <div className="g1">
         {Array.from({ length: EXTRA_MAX }, (_, i) => i + 1).map((k) => (
           <label key={k} className="chk"><input type="checkbox" checked={hasX(k)} onChange={(e) => toggleX(k, e.target.checked)} /> Menu extra {k} (poster memanjang ke bawah)</label>

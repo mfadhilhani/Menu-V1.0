@@ -155,7 +155,9 @@ const TF = '"Playfair Display SC", Georgia, "Times New Roman", serif';
 const DF = '"Hanken Grotesk", Arial, sans-serif';
 const IND = "#3A3AA0";
 
-export async function drawPoster(cv: HTMLCanvasElement, meal: Meal, slots: SlotView[], brand?: Brand | null) {
+export async function drawPoster(cv: HTMLCanvasElement, meal: Meal, slots: SlotView[], brand?: Brand | null, tpl = 0) {
+  const th = THEMES[tpl - 1];
+  if (th) { await Promise.all([loadFonts(), document.fonts.load(`400 120px "Archivo Black"`, "MENU").catch(() => {})]); return drawThemed(cv, meal, slots, th, brand); }
   const [bg] = await Promise.all([loadSrc(meal === "Breakfast" ? "/assets/poster-breakfast.png" : "/assets/poster-dinner.jpg"), loadFonts()]);
   const n = Math.max(0, Math.min(EXTRA_MAX, slots.length - SLOT_COUNT[meal]));
   cv.width = bg.naturalWidth; cv.height = bg.naturalHeight + (n ? (meal === "Breakfast" ? BF_BAND[n] : DN_SHIFT) : 0);
@@ -207,6 +209,91 @@ export async function drawPoster(cv: HTMLCanvasElement, meal: Meal, slots: SlotV
       X.fillText("menikmati", 707, 2344);
     }
   }
+}
+
+// ---------- template poster tambahan (digambar di kode) ----------
+// 0 = desain asli dari desainer (bawaan). 1-3 = template grid: semua menu (termasuk extra) disusun otomatis.
+type Theme = { name: string; bg: [string, string]; deco: string; accent: string; ink: string; card: string; pill: string; pillInk: string; pattern: "dots" | "waves" | "stripes" };
+const THEMES: Theme[] = [
+  { name: "Segar Hijau", bg: ["#EEF8EE", "#C8E6C9"], deco: "#66BB6A", accent: "#2E7D32", ink: "#1B4D20", card: "#FFFFFF", pill: "#2E7D32", pillInk: "#FFFFFF", pattern: "dots" },
+  { name: "Senja Oranye", bg: ["#FFF6E9", "#FFCC80"], deco: "#FB8C00", accent: "#D84315", ink: "#4E2600", card: "#FFFFFF", pill: "#D84315", pillInk: "#FFFFFF", pattern: "waves" },
+  { name: "Biru Elegan", bg: ["#0D1B3E", "#1E3A70"], deco: "#F5C542", accent: "#F5C542", ink: "#FFFFFF", card: "#172C5E", pill: "#F5C542", pillInk: "#0D1B3E", pattern: "stripes" },
+];
+export const TEMPLATE_NAMES = ["Desain asli (bawaan)", ...THEMES.map((t) => t.name)];
+
+async function drawThemed(cv: HTMLCanvasElement, meal: Meal, slots: SlotView[], th: Theme, brand?: Brand | null) {
+  const bf = meal === "Breakfast", W = 1414, n = Math.max(slots.length, 1), cols = bf ? 2 : 3, rows = Math.ceil(n / cols);
+  const HEAD = 480, FOOT = 190, M = 60, cw = (W - 2 * M) / cols, ch = bf ? 570 : 610;
+  cv.width = W; cv.height = HEAD + rows * ch + FOOT;
+  const X = ctx2d(cv), H = cv.height;
+  X.imageSmoothingQuality = "high";
+  const g = X.createLinearGradient(0, 0, 0, H); g.addColorStop(0, th.bg[0]); g.addColorStop(1, th.bg[1]);
+  X.fillStyle = g; X.fillRect(0, 0, W, H);
+  // pola latar tipis
+  X.save(); X.globalAlpha = 0.16; X.fillStyle = th.deco; X.strokeStyle = th.deco;
+  if (th.pattern === "dots") { for (let y = 40; y < H; y += 90) for (let x = (y / 90) % 2 ? 85 : 40; x < W; x += 90) { X.beginPath(); X.arc(x, y, 9, 0, Math.PI * 2); X.fill(); } }
+  else if (th.pattern === "waves") { X.lineWidth = 7; for (let y = 60; y < H; y += 150) { X.beginPath(); for (let x = 0; x <= W; x += 10) X.lineTo(x, y + Math.sin(x / 70) * 22); X.stroke(); } }
+  else { X.lineWidth = 16; for (let x = -H; x < W; x += 130) { X.beginPath(); X.moveTo(x, 0); X.lineTo(x + H, H); X.stroke(); } }
+  X.restore();
+  // logo (site lain: logo unggahan; BCP: logo DPS)
+  const logo = brand?.logo ?? (await loadSrc("/assets/logo.jpg").catch(() => null));
+  if (logo) {
+    const k = Math.min(230 / wOf(logo), 120 / hOf(logo)), w = wOf(logo) * k, h = hOf(logo) * k;
+    X.fillStyle = "#FFFFFF"; rrect(X, M - 14, 40, w + 28, h + 28, 18); X.fill();
+    X.drawImage(logo, M, 54, w, h);
+  }
+  // judul
+  const site = brand?.site?.trim() || "BCP", st = /^site\b/i.test(site) ? site : `Site ${site}`;
+  X.textAlign = "center"; X.textBaseline = "middle";
+  X.fillStyle = th.accent; fit(X, "MENU", (fs) => `400 ${fs}px ${HEAVY}`, 180, W - 2 * M, 80, 6); X.fillText("MENU", W / 2, 250);
+  X.fillStyle = th.ink; X.font = `700 66px ${TF}`; X.fillText(meal.toUpperCase(), W / 2, 372);
+  X.font = `400 40px ${DF}`; fit(X, st, (fs) => `400 ${fs}px ${DF}`, 40, W - 2 * M, 24, 2); X.fillText(st, W / 2, 432);
+
+  slots.forEach((p, i) => {
+    const row = Math.floor(i / cols), inRow = Math.min(cols, n - row * cols), off = ((cols - inRow) * cw) / 2;
+    const cx = M + off + (i % cols) * cw + cw / 2, top = HEAD + row * ch, nm = p.name.trim();
+    if (bf) {
+      const cy = top + 245, r = 205;
+      X.fillStyle = th.card; X.beginPath(); X.arc(cx, cy, r + 14, 0, Math.PI * 2); X.fill();
+      X.lineWidth = 8; X.strokeStyle = th.accent; X.stroke();
+      X.save(); X.beginPath(); X.arc(cx, cy, r, 0, Math.PI * 2); X.clip();
+      if (p.img) { const k = Math.max((2 * r) / wOf(p.img), (2 * r) / hOf(p.img)), w = wOf(p.img) * k, h = hOf(p.img) * k; X.drawImage(p.img, cx - w / 2, cy - h / 2, w, h); }
+      else { X.globalAlpha = 0.2; X.fillStyle = th.deco; X.fillRect(cx - r, cy - r, 2 * r, 2 * r); }
+      X.restore();
+      badge(X, cx + 150, cy - 160, i + 1, th);
+      if (nm) {
+        fit(X, nm, (fs) => `700 ${fs}px ${PFONT}`, 50, cw - 90, 26, 2);
+        const tw = Math.min(cw - 40, X.measureText(nm).width + 70);
+        X.fillStyle = th.pill; rrect(X, cx - tw / 2, top + 470, tw, 74, 37); X.fill();
+        X.fillStyle = th.pillInk; X.fillText(nm, cx, top + 509);
+      }
+    } else {
+      const w = cw - 30, x = cx - w / 2, y = top + 10, h = ch - 30;
+      X.save(); X.shadowColor = "rgba(0,0,0,.18)"; X.shadowBlur = 18; X.shadowOffsetY = 6;
+      X.fillStyle = th.card; rrect(X, x, y, w, h, 26); X.fill(); X.restore();
+      const px = x + 16, py = y + 16, pw = w - 32, ph = 330;
+      X.save(); rrect(X, px, py, pw, ph, 18); X.clip();
+      if (p.img) { const k = Math.max(pw / wOf(p.img), ph / hOf(p.img)), iw = wOf(p.img) * k, ih = hOf(p.img) * k; X.drawImage(p.img, px + pw / 2 - iw / 2, py + ph / 2 - ih / 2, iw, ih); }
+      else { X.globalAlpha = 0.2; X.fillStyle = th.deco; X.fillRect(px, py, pw, ph); }
+      X.restore();
+      badge(X, px + 44, py + 44, i + 1, th);
+      X.fillStyle = th.ink; X.textAlign = "center"; X.textBaseline = "middle";
+      if (nm) { const u = nm.toUpperCase(); fit(X, u, (fs) => `700 ${fs}px ${TF}`, 32, pw, 16, 1); X.fillText(u, cx, py + ph + 44); }
+      const ds = p.desc.trim();
+      if (ds) {
+        X.font = `400 23px ${DF}`; X.globalAlpha = 0.85;
+        wrap(X, ds, pw).slice(0, 4).forEach((t, k) => X.fillText(t, cx, py + ph + 96 + k * 30));
+        X.globalAlpha = 1;
+      }
+    }
+  });
+  X.fillStyle = th.accent; X.textAlign = "center"; X.textBaseline = "middle";
+  X.font = `italic 700 70px ${TF}`; X.fillText("Selamat Menikmati", W / 2, H - FOOT / 2 - 10);
+}
+function badge(X: Ctx, x: number, y: number, k: number, th: Theme) {
+  X.fillStyle = th.accent; X.beginPath(); X.arc(x, y, 40, 0, Math.PI * 2); X.fill();
+  X.fillStyle = th.pillInk; // pill dan badge memakai warna aksen yang sama
+  X.font = `700 40px ${DF}`; X.textAlign = "center"; X.textBaseline = "middle"; X.fillText(String(k), x, y + 2);
 }
 
 // ---------- kartu kode warna ----------

@@ -104,7 +104,7 @@ export default function KaloriTab({ s, up, setRows, setSlots, sync, copy, wa, to
         </div>
         <div className="note">Di bawah nama: kiri = kkal per 100 g, kanan = porsi (gram). Kalori terisi dari Sheet; kalau kamu mengubah angkanya, Sheet ikut diperbarui. Baris tanpa kalori tidak ikut dijumlahkan. Geser ⠿ untuk memindah urutan.</div>
       </section>
-      <PosterSection s={s} setSlots={setSlots} sync={sync} toast={toast} ns={ns} brand={brand} />
+      <PosterSection s={s} up={up} setSlots={setSlots} sync={sync} toast={toast} ns={ns} brand={brand} />
       <CardsSection rows={d.rows} toast={toast} />
       <FotoSection text={report} toast={toast} ns={ns} />
       <section>

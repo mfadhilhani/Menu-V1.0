@@ -27,6 +27,7 @@ export type State = {
   md: Record<MealKey, MealData>;
   tema?: string;                      // nama menu untuk jenis selain Reguler, mis. "Mie Aceh" -> "Tematik Mie Aceh"
   pm?: PM;                            // isian form Gramasi Packmeal (lib/gramasi.ts)
+  pt?: Partial<Record<"Breakfast" | "Dinner", number>>; // desain poster: 0 = asli (bawaan), 1-3 = template kode (lib/canvas.ts)
   img?: ImgMap;                       // daftar gambar yang tersinkron lewat Vercel Blob (lihat lib/imgsync.ts)
 };
 // Bagian isian yang disinkronkan per site. Tab yang dibuka dan pilihan site milik perangkat masing-masing.
