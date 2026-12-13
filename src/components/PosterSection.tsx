@@ -20,10 +20,22 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
   const guard = useSendGuard();
   const meal = s.meal as Meal, dinner = meal === "Dinner";
   const slots = cur(s).slots, set = setSlots;
-  const tpl = Math.min(TEMPLATE_NAMES.length - 1, Math.max(0, Math.round(s.pt?.[meal] ?? 0)));
+  const tplOf = (k: string) => Math.min(TEMPLATE_NAMES.length - 1, Math.max(0, Math.round(s.pt?.[k] ?? 0)));
+  const tpl = tplOf(meal), tplK = tplOf(meal + "-kolase");
+  const picker = (k: string, cur: number, what: string) => (
+    <>
+      <p className="hint" style={{ margin: "0 0 6px" }}>Pilih desain {what} {meal}:</p>
+      <div className="seg" role="radiogroup" aria-label={`Desain ${what} ${meal}`}>
+        {TEMPLATE_NAMES.map((t, i) => (
+          <button key={t} type="button" role="radio" aria-checked={cur === i} className={cur === i ? "on" : ""} onClick={() => up({ pt: { ...s.pt, [k]: i } })}>{t}</button>
+        ))}
+      </div>
+    </>
+  );
   const { foods, patchFood, addManual } = useFoods();
   const photos = useSlotPhotos(Object.values(s.md).flatMap((m) => m.slots).map((x) => ns + x.id));
   const poster = useRef<HTMLCanvasElement>(null), kolase = useRef<HTMLCanvasElement>(null);
+  const ready = useRef<{ poster?: Blob; kolase?: Blob }>({});
   const [hasKolase, setHasKolase] = useState(false);
   const upd = (id: string, p: Partial<Slot>) => set((l) => l.map((x) => (x.id === id ? { ...x, ...p } : x)));
   // Menu extra 1 dan 2 = kotak tambahan di bawah poster (Breakfast: menu 5-6, Dinner: menu 7-8). Ada tidaknya ditandai id kotaknya.
@@ -41,14 +53,22 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
   useEffect(() => {
     const views = mkViews();
     dropVid();
+    ready.current = {};
+    let dead = false;
     const t = setTimeout(async () => {
       try {
         if (poster.current) await drawPoster(poster.current, meal, views, brand, tpl);
-        if (kolase.current) setHasKolase(await drawKolase(kolase.current, views, brand));
+        const hk = !!kolase.current && (await drawKolase(kolase.current, views, brand, tplK));
+        setHasKolase(hk);
+        // File kiriman disiapkan sekarang: menu bagikan HP harus dibuka langsung dari ketukan tombol Kirim.
+        const r: typeof ready.current = {};
+        if (poster.current) r.poster = await blobOf(poster.current, "image/jpeg", 0.9);
+        if (kolase.current && hk) r.kolase = await blobOf(kolase.current, "image/jpeg", 0.9);
+        if (!dead) ready.current = r;
       } catch (e) { console.error("[poster]", e); }
     }, 150);
-    return () => clearTimeout(t);
-  }, [meal, slots, photos.map, brand, ns, tpl]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { dead = true; clearTimeout(t); };
+  }, [meal, slots, photos.map, brand, ns, tpl, tplK]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- simpanan foto per nama menu ----------
   // Foto yang dipasang untuk suatu menu disimpan dengan kunci nama menu itu, dan dipasang lagi otomatis saat nama
@@ -132,13 +152,15 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
   const files = async (which: "poster" | "kolase") => {
     const c = which === "poster" ? poster.current : kolase.current;
     if (!c) return null;
-    const f = new File([await blobOf(c)], `menu-${meal.toLowerCase()}${which === "kolase" ? "-kode-warna" : ""}.png`, { type: "image/png" });
+    // JPEG, bukan PNG: poster berfoto sebagai PNG bisa beberapa MB dan sering gagal terkirim saat WhatsApp mengunggahnya ke beberapa grup.
+    const b = ready.current[which] ?? (await blobOf(c, "image/jpeg", 0.9));
+    const f = new File([b], `menu-${meal.toLowerCase()}${which === "kolase" ? "-kode-warna" : ""}.jpg`, { type: "image/jpeg" });
     if (which === "kolase" && dinner && ns === "") void setLapImage("warna", f);   // Site BCP: kode warna Dinner ikut masuk ke Laporan
     return f;
   };
   const download = async (which: "poster" | "kolase") => {
     const f = await files(which);
-    if (f) { saveBlob(f, f.name.replace(".png", `-${s.dt}.png`)); toast("Gambar disimpan"); }
+    if (f) { saveBlob(f, f.name.replace(".jpg", `-${s.dt}.jpg`)); toast("Gambar disimpan"); }
   };
   const send = async (which: "poster" | "kolase") => {
     const f = await files(which);
@@ -194,14 +216,10 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
       </div>
       {brand && <div className="note">Poster, kolase, dan video memakai tulisan <b>Site {brand.site}</b>{brand.logo ? " dan logo site ini" : " tanpa logo DH (unggah logo di Info umum kalau ada)"}.</div>}
       <h3 className="ph">Poster biasa</h3>
-      <p className="hint" style={{ margin: "0 0 6px" }}>Pilih desain poster {meal}:</p>
-      <div className="seg" role="radiogroup" aria-label={`Desain poster ${meal}`}>
-        {TEMPLATE_NAMES.map((t, i) => (
-          <button key={t} type="button" role="radio" aria-checked={tpl === i} className={tpl === i ? "on" : ""} onClick={() => up({ pt: { ...s.pt, [meal]: i } })}>{t}</button>
-        ))}
-      </div>
+      {picker(meal, tpl, "poster")}
       <canvas ref={poster} className="cvs narrow" />
       <h3 className="ph">Poster kode warna (kolase)</h3>
+      {hasKolase && picker(meal + "-kolase", tplK, "poster kode warna")}
       <canvas ref={kolase} className="cvs" hidden={!hasKolase} />
       {!hasKolase && <p className="hint">Isi nama atau foto minimal satu menu untuk melihat kolase.</p>}
       <div className="acts">

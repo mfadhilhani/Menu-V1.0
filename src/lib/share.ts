@@ -15,14 +15,16 @@ export function openWa(text: string) {
 }
 // Kirim gambar + teks lewat menu bagikan HP; kalau tidak didukung, gambar disimpan dan teks disalin.
 export async function shareFiles(files: File[], text: string, toast: (m: string) => void) {
-  const copied = await copyText(text);
+  // Salin tidak ditunggu: menu bagikan harus dibuka langsung dari ketukan, jeda sebelum share() bisa membuatnya ditolak HP.
+  const copying = copyText(text);
   try {
     if (navigator.canShare && navigator.canShare({ files })) {
       await navigator.share({ files, text });
-      toast("Dibuka. Kalau teks tidak muncul sebagai keterangan, tempel saja" + (copied ? " (teks sudah disalin)." : "."));
+      toast("Dibuka. Kalau teks tidak muncul sebagai keterangan, tempel saja" + ((await copying) ? " (teks sudah disalin)." : "."));
       return;
     }
   } catch (e) { if ((e as Error).name === "AbortError") return; }
+  const copied = await copying;
   files.forEach((f) => saveBlob(f, f.name));
   toast("Gambar disimpan" + (copied ? " dan teks disalin" : "") + ". Di WhatsApp: lampirkan gambar, lalu tempel teks di keterangan.");
 }

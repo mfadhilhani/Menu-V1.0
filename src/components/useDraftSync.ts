@@ -11,6 +11,7 @@
 //   drafnya, perangkat menggabungkan, lalu mengirim ulang.
 // - Kalau sinkronisasi dimatikan (enabled = false) atau site belum diberi nama, tidak ada yang dikirim atau diambil.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { rollDays } from "@/lib/days";
 import { merge3 } from "@/lib/merge";
 import { State, synced } from "@/lib/report";
 import { workDay } from "@/lib/text";
@@ -113,6 +114,17 @@ export function useDraftSync({ s, setS, loaded, authed, enabled, site, day, meta
     if (!ok) { setStatus((x) => ({ ...x, state: "error" })); return; }
     // Draf server dari hari kerja lain diabaikan (kemarin: akan ditimpa; besok: jam perangkat ini berbeda).
     if (r && r.day === day.current && r.at !== meta.current.ver && r.state) { if (!take(r)) return; }
+    // Draf server masih dari hari kerja sebelumnya (perangkat ini yang pertama dibuka hari ini): isian per tanggal
+    // di sana dibawa, supaya tanggal yang diisi lebih dulu di perangkat lain tidak hilang saat draf hari ini dikirim.
+    else if (r && r.day < day.current && r.state) {
+      const { open, days } = rollDays(r.state as Partial<State>, day.current), untouched = localJson() === meta.current.base;
+      setS((p) => {
+        const add = Object.fromEntries(Object.entries(days).filter(([k]) => k !== p.dt && !(p.days && k in p.days)));
+        const useOpen = open && untouched && p.dt === day.current;
+        if (!Object.keys(add).length && !useOpen) return p;
+        return { ...p, ...(useOpen ? open : {}), days: { ...p.days, ...add } };
+      });
+    }
     ready.current = true; // draf server sudah dilihat: sekarang boleh mengirim
     if (localJson() !== meta.current.base) { await push(); return; }
     setStatus((x) => ({ state: "ok", at: r?.at || x.at || 0, device: r?.device || x.device || "" }));

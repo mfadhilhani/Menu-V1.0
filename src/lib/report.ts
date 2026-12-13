@@ -1,4 +1,5 @@
 // Penyusun teks laporan (port dari versi HTML).
+import type { Days } from "./days";
 import type { PM } from "./gramasi";
 import type { ImgMap } from "./imgref";
 import { siteLabel } from "./site";
@@ -27,7 +28,8 @@ export type State = {
   md: Record<MealKey, MealData>;
   tema?: string;                      // nama menu untuk jenis selain Reguler, mis. "Mie Aceh" -> "Tematik Mie Aceh"
   pm?: PM;                            // isian form Gramasi Packmeal (lib/gramasi.ts)
-  pt?: Partial<Record<"Breakfast" | "Dinner", number>>; // desain poster: 0 = asli (bawaan), 1-3 = template kode (lib/canvas.ts)
+  pt?: Record<string, number>;        // desain: "<Meal>" = poster biasa, "<Meal>-kolase" = poster kode warna; 0 = asli (bawaan), 1-3 = tema (lib/canvas.ts)
+  days?: Days;                        // isian menu tanggal lain (lib/days.ts)
   img?: ImgMap;                       // daftar gambar yang tersinkron lewat Vercel Blob (lihat lib/imgsync.ts)
 };
 // Bagian isian yang disinkronkan per site. Tab yang dibuka dan pilihan site milik perangkat masing-masing.

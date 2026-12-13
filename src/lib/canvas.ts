@@ -227,30 +227,7 @@ async function drawThemed(cv: HTMLCanvasElement, meal: Meal, slots: SlotView[], 
   cv.width = W; cv.height = HEAD + rows * ch + FOOT;
   const X = ctx2d(cv), H = cv.height;
   X.imageSmoothingQuality = "high";
-  const g = X.createLinearGradient(0, 0, 0, H); g.addColorStop(0, th.bg[0]); g.addColorStop(1, th.bg[1]);
-  X.fillStyle = g; X.fillRect(0, 0, W, H);
-  // pola latar tipis
-  X.save(); X.globalAlpha = 0.16; X.fillStyle = th.deco; X.strokeStyle = th.deco;
-  if (th.pattern === "dots") { for (let y = 40; y < H; y += 90) for (let x = (y / 90) % 2 ? 85 : 40; x < W; x += 90) { X.beginPath(); X.arc(x, y, 9, 0, Math.PI * 2); X.fill(); } }
-  else if (th.pattern === "waves") { X.lineWidth = 7; for (let y = 60; y < H; y += 150) { X.beginPath(); for (let x = 0; x <= W; x += 10) X.lineTo(x, y + Math.sin(x / 70) * 22); X.stroke(); } }
-  else { X.lineWidth = 16; for (let x = -H; x < W; x += 130) { X.beginPath(); X.moveTo(x, 0); X.lineTo(x + H, H); X.stroke(); } }
-  X.restore();
-  // logo (site lain: logo unggahan; BCP: logo DPS)
-  const logo = brand?.logo ?? (await loadSrc("/assets/logo.jpg").catch(() => null));
-  if (logo) {
-    const k = Math.min(230 / wOf(logo), 120 / hOf(logo)), w = wOf(logo) * k, h = hOf(logo) * k;
-    X.fillStyle = "#FFFFFF"; rrect(X, M - 14, 40, w + 28, h + 28, 18); X.fill();
-    X.drawImage(logo, M, 54, w, h);
-  }
-  // Site BCP: logo DH di kanan atas, dipotong dari template Breakfast asli (bagian logo saja).
-  if (!brand) {
-    const src = await loadSrc("/assets/poster-breakfast.png").catch(() => null);
-    if (src) {
-      const sw = 264, sh = 109, k = 120 / sh, w = sw * k, h = 120, x = W - M - w;
-      X.fillStyle = "#FFFFFF"; rrect(X, x - 14, 40, w + 28, h + 28, 18); X.fill();
-      X.drawImage(src, 1065, 107, sw, sh, x, 54, w, h);
-    }
-  }
+  await themeBg(X, W, H, th, brand, M, 40, 120);
   // judul
   const site = brand?.site?.trim() || "BCP", st = /^site\b/i.test(site) ? site : `Site ${site}`;
   X.textAlign = "center"; X.textBaseline = "middle";
@@ -299,6 +276,33 @@ async function drawThemed(cv: HTMLCanvasElement, meal: Meal, slots: SlotView[], 
   X.fillStyle = th.accent; X.textAlign = "center"; X.textBaseline = "middle";
   X.font = `italic 700 70px ${TF}`; X.fillText("Selamat Menikmati", W / 2, H - FOOT / 2 - 10);
 }
+// Latar tema (gradasi + pola tipis) dan logo: kiri = logo unggahan (site lain) atau logo DPS, kanan = logo DH (Site BCP).
+// m = jarak tepi, top dan h = posisi dan tinggi logo.
+async function themeBg(X: Ctx, W: number, H: number, th: Theme, brand: Brand | null | undefined, m: number, top: number, lh: number) {
+  const g = X.createLinearGradient(0, 0, 0, H); g.addColorStop(0, th.bg[0]); g.addColorStop(1, th.bg[1]);
+  X.fillStyle = g; X.fillRect(0, 0, W, H);
+  X.save(); X.globalAlpha = 0.16; X.fillStyle = th.deco; X.strokeStyle = th.deco;
+  if (th.pattern === "dots") { for (let y = 40; y < H; y += 90) for (let x = (y / 90) % 2 ? 85 : 40; x < W; x += 90) { X.beginPath(); X.arc(x, y, 9, 0, Math.PI * 2); X.fill(); } }
+  else if (th.pattern === "waves") { X.lineWidth = 7; for (let y = 60; y < H; y += 150) { X.beginPath(); for (let x = 0; x <= W; x += 10) X.lineTo(x, y + Math.sin(x / 70) * 22); X.stroke(); } }
+  else { X.lineWidth = 16; for (let x = -H; x < W; x += 130) { X.beginPath(); X.moveTo(x, 0); X.lineTo(x + H, H); X.stroke(); } }
+  X.restore();
+  const p = lh * 0.12, r = lh * 0.15;
+  const logo = brand?.logo ?? (await loadSrc("/assets/logo.jpg").catch(() => null));
+  if (logo) {
+    const k = Math.min((lh * 1.9) / wOf(logo), lh / hOf(logo)), w = wOf(logo) * k, h = hOf(logo) * k;
+    X.fillStyle = "#FFFFFF"; rrect(X, m - p, top, w + 2 * p, h + 2 * p, r); X.fill();
+    X.drawImage(logo, m, top + p, w, h);
+  }
+  // Site BCP: logo DH dipotong dari template Breakfast asli (bagian logonya saja).
+  if (!brand) {
+    const src = await loadSrc("/assets/poster-breakfast.png").catch(() => null);
+    if (src) {
+      const sw = 264, sh = 109, w = (sw * lh) / sh, x = W - m - w;
+      X.fillStyle = "#FFFFFF"; rrect(X, x - p, top, w + 2 * p, lh + 2 * p, r); X.fill();
+      X.drawImage(src, 1065, 107, sw, sh, x, top + p, w, lh);
+    }
+  }
+}
 function badge(X: Ctx, x: number, y: number, k: number, th: Theme) {
   X.fillStyle = th.accent; X.beginPath(); X.arc(x, y, 40, 0, Math.PI * 2); X.fill();
   X.fillStyle = th.pillInk; // pill dan badge memakai warna aksen yang sama
@@ -343,23 +347,32 @@ export function gridSheet(cards: HTMLCanvasElement[], perRow: number, gap: numbe
 
 // ---------- kartu landscape + kolase ----------
 const CB = { cx: 514, cy: 733.5, r: 367.5, dx: 905.5, dy: 588, dr: 153.5, bx: 162, by: 1011, bw: 719, bh: 151, rx: 1173, ry: 447, rw: 359, rh: 640 };
-export async function landscapeCard(p: SlotView, brand?: Brand | null) {
-  const bg = await loadSrc("/assets/kartu-landscape.jpg");
+// tpl 0 = kartu asli dari desainer; 1-3 = tema yang sama dengan template poster (posisi isi tidak berubah).
+export async function landscapeCard(p: SlotView, brand?: Brand | null, tpl = 0) {
+  const th = THEMES[tpl - 1];
   const sc = 1200 / 1748, c = document.createElement("canvas"); c.width = 1200; c.height = Math.round(1240 * sc);
   const X = ctx2d(c); X.scale(sc, sc); X.imageSmoothingQuality = "high";
-  X.drawImage(bg, 0, 0, 1748, 1240);
-  if (brand) swapLogo(X, brand, LOGO_BOX.kartu);
+  if (th) {
+    await themeBg(X, 1748, 1240, th, brand, 60, 40, 170);
+    X.fillStyle = th.card; X.beginPath(); X.arc(CB.cx, CB.cy, CB.r + 16, 0, Math.PI * 2); X.fill();
+    X.lineWidth = 10; X.strokeStyle = th.accent; X.stroke();
+    if (!p.img) { X.save(); X.globalAlpha = 0.2; X.fillStyle = th.deco; X.beginPath(); X.arc(CB.cx, CB.cy, CB.r, 0, Math.PI * 2); X.fill(); X.restore(); }
+  } else {
+    X.drawImage(await loadSrc("/assets/kartu-landscape.jpg"), 0, 0, 1748, 1240);
+    if (brand) swapLogo(X, brand, LOGO_BOX.kartu);
+  }
   if (p.img) {
     const d = CB.r * 2, k = Math.max(d / wOf(p.img), d / hOf(p.img)), w = wOf(p.img) * k, h = hOf(p.img) * k;
     X.save(); X.beginPath(); X.arc(CB.cx, CB.cy, CB.r + 1.5, 0, Math.PI * 2); X.clip();
     X.drawImage(p.img, CB.cx - w / 2, CB.cy - h / 2, w, h); X.restore();
   }
-  X.fillStyle = "#CEDEEB"; X.fillRect(CB.rx - 3, CB.ry - 3, CB.rw + 6, CB.rh + 6);
+  if (!th) { X.fillStyle = "#CEDEEB"; X.fillRect(CB.rx - 3, CB.ry - 3, CB.rw + 6, CB.rh + 6); }
   if (p.kkal != null) X.drawImage(await colorCard(p.name.trim() || "Nama menu", p.kkal), CB.rx, CB.ry, CB.rw, CB.rh);
-  X.fillStyle = "#40421A";
+  X.fillStyle = th ? th.accent : "#40421A";
   X.beginPath(); X.arc(CB.dx, CB.dy, CB.dr + 1.5, 0, Math.PI * 2); X.fill();
+  if (th) X.fillStyle = th.pill;
   rrect(X, CB.bx - 1, CB.by - 1, CB.bw + 2, CB.bh + 2, 14); X.fill();
-  X.fillStyle = "#fff"; X.textAlign = "center"; X.textBaseline = "middle";
+  X.fillStyle = th ? th.pillInk : "#fff"; X.textAlign = "center"; X.textBaseline = "middle";
   const kv = p.kkal != null ? fmt(p.kkal) : "-";
   let fs = 88; X.font = `bold ${fs}px ${AF}`;
   while (X.measureText(kv).width > 230 && fs > 40) { fs -= 4; X.font = `bold ${fs}px ${AF}`; }
@@ -374,11 +387,11 @@ export async function landscapeCard(p: SlotView, brand?: Brand | null) {
   return c;
 }
 // Kolase kode warna: dua kartu ke samping, sisanya ke bawah. Mengembalikan false kalau tidak ada isi.
-export async function drawKolase(cv: HTMLCanvasElement, items: SlotView[], brand?: Brand | null) {
+export async function drawKolase(cv: HTMLCanvasElement, items: SlotView[], brand?: Brand | null, tpl = 0) {
   const act = items.filter((p) => p.name.trim() || p.img);
   if (!act.length) return false;
   const cards: HTMLCanvasElement[] = [];
-  for (const p of act) cards.push(await landscapeCard(p, brand));
+  for (const p of act) cards.push(await landscapeCard(p, brand, tpl));
   const s = gridSheet(cards, 2, 24);
   cv.width = s.width; cv.height = s.height; ctx2d(cv).drawImage(s, 0, 0);
   return true;

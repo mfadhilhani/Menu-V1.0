@@ -10,6 +10,7 @@ import { applyRemote, bindImgSync } from "@/lib/imgsync";
 import { setPhotoServer } from "@/lib/photolib";
 import { DEFAULT_SITE, emptyFields, isDefaultSite, KR, KS, MealData, MealKey, siteKey, siteName, Slot, State, Sync, synced, TF } from "@/lib/report";
 import { dateParts, mealByHour, norm, pad, workDay } from "@/lib/text";
+import { addDays, KEEP, switchDay } from "@/lib/days";
 import ComboInput from "./ComboInput";
 import Confirm, { Ask } from "./Confirm";
 import { useFoods } from "./FoodsContext";
@@ -273,7 +274,7 @@ export default function App() {
   const doReset = async () => {
     const cur = sRef.current;
     resetting.current = true;
-    const fresh: State = { ...initState(cur.site, cur.sxi), tab: cur.tab, jn: cur.jn, zona: cur.zona, ksite: cur.ksite, camp: cur.camp, rule: cur.rule, tfFmt: cur.tfFmt, pt: cur.pt, ks: KS[cur.tfFmt === 1 ? 1 : 2], tema: "", pm: pmDefault(pmOf(cur).meal), img: {} };
+    const fresh: State = { ...initState(cur.site, cur.sxi), tab: cur.tab, jn: cur.jn, zona: cur.zona, ksite: cur.ksite, camp: cur.camp, rule: cur.rule, tfFmt: cur.tfFmt, pt: cur.pt, days: cur.days, ks: KS[cur.tfFmt === 1 ? 1 : 2], tema: "", pm: pmDefault(pmOf(cur).meal), img: {} };
     saveDraft(fresh, workDay(), meta.current); // "base" tidak diubah, jadi setelah dimuat ulang pola ini terkirim sebagai perubahan
     await idbClear(ns);
     location.reload();
@@ -398,10 +399,19 @@ export default function App() {
                         {["Breakfast", "Lunch", "Dinner", "Supper"].map((m) => <option key={m}>{m}</option>)}
                       </select>
                     </div>
-                    <div><label htmlFor="dt">Tanggal</label><input id="dt" type="date" value={s.dt} onChange={(e) => up({ dt: e.target.value })} /></div>
+                    <div><label htmlFor="dt">Tanggal</label><input id="dt" type="date" value={s.dt} min={addDays(workDay(), -KEEP)} onChange={(e) => e.target.value && setS((x) => switchDay(x, e.target.value, workDay()))} /></div>
                   </div>
                   <label className="chk"><input type="checkbox" checked={s.mealAuto} onChange={(e) => up(e.target.checked ? { mealAuto: true, meal: mealByHour(new Date().getHours()) } : { mealAuto: false })} /> Waktu makan otomatis sesuai jam</label>
                   <div className="note">Breakfast 00.00-08.59, Lunch 09.00-13.59, Dinner 14.00-17.59, Supper 18.00-23.59. Hari berganti pukul 00.00. Memilih sendiri mematikan otomatis.</div>
+                  <div className="note">Isian menu disimpan per tanggal selama {KEEP} hari, dan tanggal mendatang boleh diisi lebih dulu: pilih tanggalnya di atas. Hari ini: {pad(dateParts(workDay()).d)} {dateParts(workDay()).m.slice(0, 3)}.</div>
+                  {(() => {
+                    const ds = [...new Set([...Object.keys(s.days ?? {}), s.dt, workDay()])].sort();
+                    return ds.length > 1 && (
+                      <div className="acts" role="group" aria-label="Tanggal yang sudah ada isiannya">
+                        {ds.map((d) => { const q = dateParts(d); return <button key={d} type="button" className={"mini" + (d === s.dt ? " on" : "")} aria-pressed={d === s.dt} onClick={() => setS((x) => switchDay(x, d, workDay()))}>{q.hari.slice(0, 3)} {pad(q.d)} {q.m.slice(0, 3)}{d === workDay() ? " (hari ini)" : ""}</button>; })}
+                      </div>
+                    );
+                  })()}
                   <div className="g1" style={{ marginTop: 12 }}>
                     <label htmlFor="jn">Jenis menu</label>
                     <ComboInput id="jn" value={s.jn} placeholder="Pilih atau ketik sendiri" options={JENIS} onChange={(v) => up({ jn: v })} />
