@@ -29,10 +29,14 @@ function HRow({ f }: { f: Food }) {
 export default function RiwayatTab({ toast }: { toast: (m: string) => void }) {
   const { foods, reload, mock } = useFoods();
   const [q, setQ] = useState("");
+  const [pg, setPg] = useState(0);
   const file = useRef<HTMLInputElement>(null);
   const nq = norm(q);
   const list = foods.filter((f) => !nq || f.key.includes(nq));
   const unchecked = foods.filter((f) => f.status !== "sudah dicek").length;
+  // 10 per halaman supaya tidak panjang di-scroll di HP.
+  const PER = 10, pages = Math.max(1, Math.ceil(list.length / PER)), at = Math.min(pg, pages - 1);
+  const go = (n: number) => { setPg(n); document.getElementById("riwayat-h")?.scrollIntoView({ block: "start" }); };
 
   async function importOld(f: File) {
     try {
@@ -47,11 +51,18 @@ export default function RiwayatTab({ toast }: { toast: (m: string) => void }) {
   }
   return (
     <section>
-      <h2>Riwayat makanan (Google Sheets)</h2>
+      <h2 id="riwayat-h" style={{ scrollMarginTop: 12 }}>Riwayat makanan (Google Sheets)</h2>
       {mock && <p className="hint">Mode coba: data hanya sementara di memori server dan AI berupa contoh.</p>}
-      <input placeholder="Cari makanan…" value={q} onChange={(e) => setQ(e.target.value)} />
-      <div className="note">{foods.length} makanan, {unchecked} belum dicek{list.length > 80 ? " (80 pertama ditampilkan, pakai kolom cari)" : ""}</div>
-      <div>{list.slice(0, 80).map((f) => <HRow key={f.key + f.diubah} f={f} />)}</div>
+      <input placeholder="Cari makanan…" value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} />
+      <div className="note">{foods.length} makanan, {unchecked} belum dicek{nq ? `, ${list.length} cocok` : ""}</div>
+      <div>{list.slice(at * PER, at * PER + PER).map((f) => <HRow key={f.key + f.diubah} f={f} />)}</div>
+      {pages > 1 && (
+        <div className="acts" style={{ alignItems: "center", justifyContent: "space-between" }}>
+          <button type="button" disabled={at === 0} onClick={() => go(at - 1)}>‹ Sebelumnya</button>
+          <span aria-live="polite">Halaman {at + 1} dari {pages}</span>
+          <button type="button" disabled={at >= pages - 1} onClick={() => go(at + 1)}>Berikutnya ›</button>
+        </div>
+      )}
       <div className="acts">
         <button type="button" onClick={() => reload().then(() => toast("Data dimuat ulang dari Sheet"))}>Muat ulang dari Sheet</button>
         <button type="button" onClick={() => file.current?.click()}>Impor cadangan lama</button>
