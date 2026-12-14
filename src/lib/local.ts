@@ -2,7 +2,7 @@
 // - tfm2_prefs      : pilihan milik perangkat (site yang dipilih, tab, sinkronisasi nyala/mati, daftar site lain)
 // - tfm2_d:<site>   : isian per site, plus versi server terakhir yang dilihat (untuk sinkronisasi)
 // - tfm2_draft      : format lama (satu isian untuk semua site), dipindahkan otomatis saat pertama dibuka
-import { prune, rollDays } from "./days";
+import { prune, pruneImg, rollDays } from "./days";
 import { fillMealPattern, initMD } from "./pattern";
 import { DEFAULT_SITE, KS, siteKey, State, synced } from "./report";
 import { siteKeyOf, todayStr, workDay } from "./text";
@@ -67,10 +67,11 @@ export function loadDraft(site: string, sxi: string, tab: State["tab"]): { state
     (["jn", "zona", "ksite", "camp", "rule", "tfFmt", "pt"] as const).forEach((k) => { if (st[k] !== undefined) (keep as Record<string, unknown>)[k] = st[k]; });
     // Isian menu hari sebelumnya disimpan per tanggal (7 hari); isian hari ini dibuka kalau sudah diisi lebih dulu.
     const { open, days } = rollDays(st, workDay());
-    const state: State = { ...fresh, ...keep, ks, ...(open ?? {}), days };
+    // Foto poster bertanggal tetap tersinkron selama masa simpannya; foto harian lainnya dimulai kosong seperti biasa.
+    const state: State = { ...fresh, ...keep, ks, ...(open ?? {}), days, img: pruneImg(st.img, workDay(), true) };
     return { state, meta: { ver: 0, base: JSON.stringify(synced(state)) } };
   }
-  const state: State = { ...fresh, ...st, ks, md: st.md ? fillMealPattern(st.md) : initMD(), dt: st.dt || todayStr(), days: prune(st.days, workDay()), tab, site, sxi };
+  const state: State = { ...fresh, ...st, ks, md: st.md ? fillMealPattern(st.md) : initMD(), dt: st.dt || todayStr(), days: prune(st.days, workDay()), img: pruneImg(st.img, workDay()), tab, site, sxi };
   return { state, meta: { ver: Number(d.ver) || 0, base: typeof d.base === "string" ? d.base : "" } };
 }
 export function saveDraft(s: State, day: string, meta: Meta) {

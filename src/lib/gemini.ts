@@ -24,7 +24,9 @@ const SYSTEM = `Kamu ahli gizi Indonesia. Kamu menerima nama makanan atau minuma
   "Beef Teriyaky Bowl" -> "Beef Teriyaki Bowl"; "Indomi Goreng" -> "Indomie Goreng"; "Ice Lemon Tea" -> "Ice Lemon Tea" (BUKAN "Es Teh Lemon");
   "Ayam Bakar Madu" -> "Ayam Bakar Madu" (BUKAN "Honey Grilled Chicken"); "Sop Buntut" -> "Sop Buntut"; "Rendng Sapi" -> "Rendang Sapi".
 - deskripsi: satu kalimat singkat dalam bahasa Indonesia, MAKSIMAL 14 kata, hanya hal umum yang pasti tentang makanan itu (jangan menebak bahan khusus).
-- kkal: SATU angka energi dalam kkal per 100 gram sajian matang (bukan rentang); rujuk Tabel Komposisi Pangan Indonesia (TKPI) bila ada.
+- kkal: SATU angka energi dalam kkal per 100 gram sajian matang siap santap (bukan rentang); rujuk Tabel Komposisi Pangan Indonesia (TKPI) bila ada.
+  Gorengan dan tumisan: hitung minyak yang terserap. Berkuah (sop, soto, gulai): hitung kuah bersama isinya. Minuman: per 100 ml, termasuk gula yang lazim.
+  Kalau diberi "Data rujukan" (sudah diperiksa ahli gizi katering ini), samakan cara hitungnya: makanan sejenis harus bernilai sejalan.
 Jika input bukan makanan atau minuman, isi kkal dengan 0. Jawab langsung tanpa penjelasan.`;
 const SCHEMA = { type: "OBJECT", properties: { nama: { type: "STRING" }, deskripsi: { type: "STRING" }, kkal: { type: "NUMBER" } }, required: ["nama", "deskripsi", "kkal"] };
 
@@ -67,7 +69,12 @@ const waiting = (g.__aiWait ??= new Map());
 const CACHE_MS = 15 * 60000;
 const skipped = (m: string) => (skip.get(m) ?? 0) > Date.now();
 
-async function once(model: string, name: string, key: string, ms: number, known: Set<string>, useThinking: boolean): Promise<AIFood> {
+// Rujukan = makanan di Sheet yang sudah dicek dan mirip namanya, dikirim bersama permintaan supaya angkanya konsisten.
+export type Ref = { nama: string; kkal: number };
+const prompt = (name: string, refs: Ref[]) =>
+  `Nama yang diketik: "${name}"` + (refs.length ? `\nData rujukan (kkal per 100 g): ${refs.map((r) => `${r.nama} = ${r.kkal}`).join("; ")}` : "");
+
+async function once(model: string, name: string, key: string, ms: number, known: Set<string>, useThinking: boolean, refs: Ref[]): Promise<AIFood> {
   const ctl = new AbortController();
   const to = setTimeout(() => ctl.abort(), ms);
   const t0 = Date.now();
@@ -83,7 +90,7 @@ async function once(model: string, name: string, key: string, ms: number, known:
       signal: ctl.signal,
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM }] },
-        contents: [{ role: "user", parts: [{ text: `Nama yang diketik: "${name}"` }] }],
+        contents: [{ role: "user", parts: [{ text: prompt(name, refs) }] }],
         generationConfig,
       }),
     });
@@ -110,7 +117,7 @@ async function once(model: string, name: string, key: string, ms: number, known:
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const TRANSIENT = new Set([429, 500, 502, 503, 504]);
 
-async function run(name: string, key: string, known: Set<string>): Promise<AIFood> {
+async function run(name: string, key: string, known: Set<string>, refs: Ref[]): Promise<AIFood> {
   const deadline = Date.now() + 24000;
   let last: AIError = new AIError("busy");
   const chain = modelChain();
@@ -122,7 +129,7 @@ async function run(name: string, key: string, known: Set<string>): Promise<AIFoo
       const left = deadline - Date.now();
       if (left < 2500) throw last;
       try {
-        return await once(model, name, key, Math.min(9000, left), known, useThinking);
+        return await once(model, name, key, Math.min(9000, left), known, useThinking, refs);
       } catch (e) {
         if (e instanceof AIError && e.code === "notfood") throw e;
         if (e instanceof HttpErr) {
@@ -155,7 +162,7 @@ export function cachedAI(name: string): AIFood | null {
 }
 
 // known: kata-kata yang sudah ada di Sheet (dianggap ejaan benar, tidak diubah AI).
-export async function askGemini(name: string, known: Set<string> = new Set()): Promise<AIFood> {
+export async function askGemini(name: string, known: Set<string> = new Set(), refs: Ref[] = []): Promise<AIFood> {
   if (process.env.MOCK_BACKEND === "1") return mock(name);
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new AIError("config", "GEMINI_API_KEY belum diisi");
@@ -165,7 +172,7 @@ export async function askGemini(name: string, known: Set<string> = new Set()): P
   // Nama yang sama sedang ditanyakan (mis. dua kolom selesai diketik bersamaan): tunggu jawaban yang sama.
   const w = waiting.get(k);
   if (w) return w;
-  const p = run(name, key, known)
+  const p = run(name, key, known, refs)
     .then((food) => {
       cache.set(k, { at: Date.now(), food });
       if (cache.size > 300) cache.delete(cache.keys().next().value as string);
@@ -174,4 +181,17 @@ export async function askGemini(name: string, known: Set<string> = new Set()): P
     .finally(() => waiting.delete(k));
   waiting.set(k, p);
   return p;
+}
+
+// Paling banyak 5 makanan yang sudah dicek dan berbagi kata (>= 4 huruf) dengan nama yang ditanyakan.
+export function refsFor(name: string, foods: { key: string; nama: string; kkal: number | null; status: string }[]): Ref[] {
+  const words = new Set(norm(name).split(" ").filter((w) => w.length >= 4));
+  if (!words.size) return [];
+  return foods
+    .filter((f) => f.status === "sudah dicek" && f.kkal != null && f.kkal > 0)
+    .map((f) => ({ f, n: f.key.split(" ").filter((w) => words.has(w)).length }))
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 5)
+    .map((x) => ({ nama: x.f.nama, kkal: x.f.kkal as number }));
 }

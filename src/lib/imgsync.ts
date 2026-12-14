@@ -1,6 +1,6 @@
 "use client";
 // Sinkronisasi gambar antar perangkat pada site yang sama. Gambar tetap disimpan di IndexedDB seperti biasa;
-// salinannya dikirim ke Vercel Blob lewat /api/img (nama file = hash isinya, dihapus otomatis 3 hari kemudian).
+// salinannya dikirim ke Vercel Blob lewat /api/img (nama file = hash isinya, dihapus otomatis 15 hari kemudian).
 // Daftar "kunci foto -> hash" ada di state.img pada draf yang sudah tersinkron (lihat useDraftSync), jadi perangkat lain
 // tahu foto mana yang harus diambil tanpa menanyakan Blob. Kalau sinkron mati atau server belum punya BLOB_READ_WRITE_TOKEN,
 // semuanya diam dan gambar tetap hanya di perangkat ini.
@@ -131,7 +131,7 @@ async function applyOnce(img: ImgMap) {
     }
     if (!validRef(ref) || have === sig(ref)) continue;
     const files = await Promise.all(ref.f.map(fetchImg));
-    if (files.some((x) => !x) || bound !== b) continue; // belum ada, sudah lewat 3 hari, atau offline: dicoba lagi nanti
+    if (files.some((x) => !x) || bound !== b) continue; // belum ada, sudah kedaluwarsa, atau offline: dicoba lagi nanti
     await idbSet(key, decode(key, files as File[], ref.m));
     await idbSet(REF + key, sig(ref));
     ref.f.forEach((h) => sent.add(h));

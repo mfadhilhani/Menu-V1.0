@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { blobOf, Brand, drawKolase, drawPoster, EXTRA_MAX, Meal, SlotView, SLOT_COUNT, TEMPLATE_NAMES, tvFrames } from "@/lib/canvas";
+import { slotKey } from "@/lib/days";
 import { setLapImage } from "@/lib/laporanStore";
 import { libDel, libGet, libPut } from "@/lib/photolib";
 import { useSlotPhotos } from "@/lib/photos";
@@ -33,7 +34,8 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
     </>
   );
   const { foods, patchFood, addManual } = useFoods();
-  const photos = useSlotPhotos(Object.values(s.md).flatMap((m) => m.slots).map((x) => ns + x.id));
+  const pk = (id: string) => slotKey(ns, s.dt, id);   // foto per tanggal: tiap tanggal punya foto posternya sendiri
+  const photos = useSlotPhotos(Object.values(s.md).flatMap((m) => m.slots).map((x) => pk(x.id)));
   const poster = useRef<HTMLCanvasElement>(null), kolase = useRef<HTMLCanvasElement>(null);
   const ready = useRef<{ poster?: Blob; kolase?: Blob }>({});
   const [hasKolase, setHasKolase] = useState(false);
@@ -43,7 +45,7 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
   const hasX = (k: number) => slots.some((x) => x.id === xid(k));
   const toggleX = (k: number, on: boolean) => set((l) => (on ? (l.some((x) => x.id === xid(k)) ? l : [...l, { id: xid(k), n: "", kkal: "", desc: "" }]) : l.filter((x) => x.id !== xid(k))));
 
-  const mkViews = (): SlotView[] => slots.map((x) => ({ name: toTitle(x.n), desc: x.desc, kkal: num(x.kkal), img: photos.map[ns + x.id]?.bmp ?? null }));
+  const mkViews = (): SlotView[] => slots.map((x) => ({ name: toTitle(x.n), desc: x.desc, kkal: num(x.kkal), img: photos.map[pk(x.id)]?.bmp ?? null }));
   const [vid, setVid] = useState<{ file: File; url: string } | null>(null);
   const [vbusy, setVbusy] = useState("");
   const dropVid = () => setVid((v) => { if (v) URL.revokeObjectURL(v.url); return null; });
@@ -54,7 +56,8 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
     const views = mkViews();
     dropVid();
     ready.current = {};
-    let dead = false;
+    gen.current++;
+    let dead = false, pre: ReturnType<typeof setTimeout> | undefined;
     const t = setTimeout(async () => {
       try {
         if (poster.current) await drawPoster(poster.current, meal, views, brand, tpl);
@@ -65,26 +68,28 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
         if (poster.current) r.poster = await blobOf(poster.current, "image/jpeg", 0.9);
         if (kolase.current && hk) r.kolase = await blobOf(kolase.current, "image/jpeg", 0.9);
         if (!dead) ready.current = r;
+        // Siapkan video di latar setelah isian tenang 4 detik (hanya saat halaman sedang dilihat).
+        if (!dead && hk) pre = setTimeout(() => { if (document.visibilityState === "visible") startVideo(); }, 4000);
       } catch (e) { console.error("[poster]", e); }
     }, 150);
-    return () => { dead = true; clearTimeout(t); };
+    return () => { dead = true; clearTimeout(t); clearTimeout(pre); };
   }, [meal, slots, photos.map, brand, ns, tpl, tplK]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- simpanan foto per nama menu ----------
   // Foto yang dipasang untuk suatu menu disimpan dengan kunci nama menu itu, dan dipasang lagi otomatis saat nama
-  // yang sama dipakai (mis. besok atau minggu depan). Foto poster harian sendiri tetap dihapus tiap hari kerja baru.
+  // yang sama dipakai (mis. besok atau minggu depan). Foto poster per tanggal terhapus 7 hari setelah tanggalnya.
   const lib = useRef({ pend: new Set<string>(), off: new Map<string, string>(), tried: new Set<string>() });
   const live = useRef({ slots, map: photos.map });
   live.current = { slots, map: photos.map };
   const pickPhoto = async (x: Slot, f: File) => {
-    const pid = ns + x.id, saved = await photos.set(pid, f);
+    const pid = pk(x.id), saved = await photos.set(pid, f);
     if (!saved) { toast("Foto tidak bisa dibaca. Coba foto lain (JPG atau PNG)."); return; }
     const k = norm(x.n);
     lib.current.off.delete(pid);
     if (k.length >= 2) { lib.current.pend.delete(pid); libPut(k, saved); } else lib.current.pend.add(pid); // belum bernama: disimpan setelah namanya diisi
   };
   const dropPhoto = (x: Slot, forget: boolean) => {
-    const pid = ns + x.id, k = norm(x.n);
+    const pid = pk(x.id), k = norm(x.n);
     if (k) lib.current.off.set(pid, k); // jangan dipasang otomatis lagi untuk nama ini selama halaman terbuka
     lib.current.pend.delete(pid);
     photos.clear(pid);
@@ -94,7 +99,7 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
     if (!photos.ready) return;
     const t = setTimeout(() => {
       slots.forEach(async (x) => {
-        const pid = ns + x.id, k = norm(x.n), ph = photos.map[pid], L = lib.current;
+        const pid = pk(x.id), k = norm(x.n), ph = photos.map[pid], L = lib.current;
         if (ph) {
           if (ph.auto && ph.auto !== k) { photos.clear(pid); return; }           // nama diganti: foto simpanan menu lama dilepas
           if (!ph.auto && L.pend.has(pid) && k.length >= 2) { L.pend.delete(pid); libPut(k, ph.file); }
@@ -111,29 +116,50 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
   }, [slots, photos.map, photos.ready, ns]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Video TV: kartu tiap menu digambar di HP, MP4 disusun di server (hasil sama di iPhone dan Android).
+  // Supaya tombol langsung memberi hasil, video sudah mulai dibuat diam-diam beberapa detik setelah isian/foto berhenti
+  // berubah (job.gen = versi isian saat dibuat). Tombol tinggal memakai hasil itu, atau menunggu sisanya.
+  const gen = useRef(0), job = useRef<{ gen: number; p: Promise<File> } | null>(null);
+  const buildVideo = async (views: SlotView[], meta: { jenis: string; site: string }, name: string): Promise<File> => {
+    const frames = await tvFrames(views, meta, brand);
+    if (!frames.length) throw new Error("Isi nama atau foto minimal satu menu");
+    let blobs: Blob[] = [];
+    for (const q of [0.82, 0.7, 0.6]) {           // kiriman kecil = unggah cepat di data HP, dan di bawah batas Vercel 4,5 MB
+      blobs = await Promise.all(frames.map((c) => blobOf(c, "image/jpeg", q)));
+      if (blobs.reduce((a, b) => a + b.size, 0) < 4_000_000) break;
+    }
+    const fd = new FormData();
+    fd.append("sec", "5");
+    blobs.forEach((b, i) => fd.append("frames", b, `kartu-${i + 1}.jpg`));
+    const r = await fetch("/api/video", { method: "POST", body: fd });
+    if (!r.ok) {
+      const j = (await r.json().catch(() => ({}))) as { error?: string };
+      throw new Error(r.status === 401 ? "Sesi login habis. Muat ulang halaman lalu masuk lagi." : r.status === 413 ? "Kiriman terlalu besar. Coba dengan foto lebih sedikit." : j.error || `Server menjawab ${r.status}`);
+    }
+    return new File([await r.blob()], name, { type: "video/mp4" });
+  };
+  const startVideo = () => {
+    const g = gen.current;
+    if (job.current?.gen !== g) {
+      const p = buildVideo(mkViews(), { jenis: s.jn, site: siteName(s) }, `video-menu-${meal.toLowerCase()}-${s.dt}.mp4`);
+      p.catch(() => {});                           // hasil latar yang gagal dicoba lagi saat tombol diketuk
+      job.current = { gen: g, p };
+    }
+    return job.current;
+  };
   const makeVideo = async () => {
-    setVbusy("Menyiapkan kartu…");
+    setVbusy("Membuat video…");
+    let j = startVideo();
     try {
-      const frames = await tvFrames(mkViews(), { jenis: s.jn, site: siteName(s) }, brand);
-      if (!frames.length) { toast("Isi nama atau foto minimal satu menu"); return; }
-      let blobs: Blob[] = [];
-      for (const q of [0.9, 0.75, 0.6]) {           // jaga total kiriman di bawah ~4 MB (batas Vercel 4,5 MB)
-        blobs = await Promise.all(frames.map((c) => blobOf(c, "image/jpeg", q)));
-        if (blobs.reduce((a, b) => a + b.size, 0) < 4_000_000) break;
+      let file: File;
+      try { file = await j.p; } catch (e) {
+        if (j.gen !== gen.current) throw e;
+        job.current = null; j = startVideo(); file = await j.p;   // hasil latar gagal (mis. sinyal putus): coba sekali lagi
       }
-      const fd = new FormData();
-      fd.append("sec", "5");
-      blobs.forEach((b, i) => fd.append("frames", b, `kartu-${i + 1}.jpg`));
-      setVbusy(`Membuat video di server (${frames.length - 2} menu)…`);
-      const r = await fetch("/api/video", { method: "POST", body: fd });
-      if (!r.ok) {
-        const j = (await r.json().catch(() => ({}))) as { error?: string };
-        throw new Error(r.status === 401 ? "Sesi login habis. Muat ulang halaman lalu masuk lagi." : r.status === 413 ? "Kiriman terlalu besar. Coba dengan foto lebih sedikit." : j.error || `Server menjawab ${r.status}`);
-      }
-      const file = new File([await r.blob()], `video-menu-${meal.toLowerCase()}-${s.dt}.mp4`, { type: "video/mp4" });
+      if (j.gen !== gen.current) return;           // isian berubah selama menunggu: video lama tidak ditampilkan
       setVid((v) => { if (v) URL.revokeObjectURL(v.url); return { file, url: URL.createObjectURL(file) }; });
       toast("Video siap. Putar dulu untuk cek, lalu simpan.");
     } catch (e) {
+      job.current = null;
       toast("Video gagal: " + (e instanceof Error ? e.message : "coba lagi"));
     } finally {
       setVbusy("");
@@ -182,7 +208,7 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
       </div>
       <SortableList items={slots} onChange={(n) => set(() => n)} className="slots">
         {(x, i, handle) => {
-          const ph = photos.map[ns + x.id];
+          const ph = photos.map[pk(x.id)];
           return (
             <div className="sl">
               <h3>{handle}<span>Menu {i + 1}{i >= SLOT_COUNT[meal] ? " · extra" : ""}</span></h3>
@@ -230,7 +256,7 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
         <button type="button" className="p" disabled={!hasKolase} onClick={() => guard(() => send("kolase"))}>Kirim poster kode warna + pesan kode warna ke WhatsApp</button>
       </div>
       <h3 className="ph">Video untuk TV (MP4)</h3>
-      <p className="hint">Urutan: sampul (jenis menu, site, dan logo site dari Info umum), kartu kode warna tiap menu, lalu penutup “Selamat Menikmati”. 5 detik per gambar, ukuran 1920×1080. Video dibuat di server, jadi hasilnya sama di semua HP.</p>
+      <p className="hint">Urutan: sampul (jenis menu, site, dan logo site dari Info umum), kartu kode warna tiap menu, lalu penutup “Selamat Menikmati”. 5 detik per gambar, ukuran 1920×1080. Video sudah disiapkan otomatis beberapa detik setelah isian selesai, jadi tombol biasanya langsung memberi hasil.</p>
       <div className="acts">
         <button type="button" className="p" disabled={!hasKolase || !!vbusy} onClick={makeVideo}>{vbusy || (vid ? "Buat ulang video" : "Buat video TV (MP4)")}</button>
       </div>

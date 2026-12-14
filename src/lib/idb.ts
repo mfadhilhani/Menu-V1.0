@@ -1,12 +1,18 @@
 // Penyimpanan gambar di browser (IndexedDB) supaya tidak hilang saat reload.
 // Ada dua jenis kunci:
-// - sementara (foto poster hari ini, kolase): dihapus saat dibuka di hari kerja baru (lewat pukul 00.00) dan saat "Mulai baru";
+// - sementara (kolase, foto Gramasi): dihapus saat dibuka di hari kerja baru (lewat pukul 00.00) dan saat "Mulai baru";
+// - foto poster bertanggal ("slot:...<tanggal>:..."): disimpan sampai tanggal + 7 hari (lib/days.ts), lalu dihapus;
 // - tetap (awalan "logo:" = logo site, "lib:" = simpanan foto per nama menu, "lap:" = gambar Laporan Harian): tidak ikut dihapus.
+import { oldSlot } from "./days";
 import { workDay } from "./text";
 
 const DAY_KEY = "__hari";
 const KEEP = ["logo:", "lib:", "lap:"];
 const keep = (k: IDBValidKey) => k === DAY_KEY || (typeof k === "string" && KEEP.some((p) => k.startsWith(p)));
+const DATED = /\d{4}-\d{2}-\d{2}:/;
+const base = (k: string) => (k.startsWith("imgref:") ? k.slice(7) : k);
+// Foto poster bertanggal yang masih dalam masa simpan: tidak ikut dihapus saat hari berganti.
+const live = (k: string, today: string) => { const b = base(k); return b.startsWith("slot:") && DATED.test(b) && !oldSlot(b, today); };
 let dbp: Promise<IDBDatabase> | null = null;
 
 // Hapus semua kunci sementara dalam satu transaksi.
@@ -26,7 +32,7 @@ function sweep(d: IDBDatabase) {
       const g = st.get(DAY_KEY);
       g.onsuccess = () => {
         const v = g.result as string | undefined;
-        if (v && v < today) clearTemp(st); // foto dari hari kerja sebelumnya
+        if (v && v < today) clearTemp(st, (k) => !live(k, today)); // foto dari hari kerja sebelumnya
         st.put(today, DAY_KEY);
       };
       t.oncomplete = () => res();
@@ -59,7 +65,11 @@ export const idbSet = (k: string, v: unknown) => op("readwrite", (s) => { s.put(
 export const idbDel = (k: string) => op("readwrite", (s) => { s.delete(k); });
 // Menghapus foto sementara saja; logo site dan simpanan foto menu tetap ada.
 // ns = awalan site pada kunci foto ("" untuk site bawaan, "<site>|" untuk site lain): hanya foto site itu yang dihapus.
-export const idbClear = (ns?: string) =>
-  op("readwrite", (s) => { clearTemp(s, ns === undefined ? undefined : ns ? (k) => k.includes(ns) : (k) => !k.includes("|")); });
+// dt = "Mulai baru" untuk satu tanggal: foto poster tanggal lain tetap disimpan.
+export const idbClear = (ns?: string, dt?: string) =>
+  op("readwrite", (s) => {
+    const site = ns === undefined ? () => true : ns ? (k: string) => k.includes(ns) : (k: string) => !k.includes("|");
+    clearTemp(s, (k) => site(k) && !(dt && DATED.test(base(k)) && !base(k).includes(dt + ":")));
+  });
 export const idbKeys = async (prefix: string) =>
   ((await op<IDBValidKey[]>("readonly", (s) => s.getAllKeys())) || []).filter((k): k is string => typeof k === "string" && k.startsWith(prefix));

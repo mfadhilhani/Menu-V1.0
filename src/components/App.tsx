@@ -274,9 +274,10 @@ export default function App() {
   const doReset = async () => {
     const cur = sRef.current;
     resetting.current = true;
-    const fresh: State = { ...initState(cur.site, cur.sxi), tab: cur.tab, jn: cur.jn, zona: cur.zona, ksite: cur.ksite, camp: cur.camp, rule: cur.rule, tfFmt: cur.tfFmt, pt: cur.pt, days: cur.days, ks: KS[cur.tfFmt === 1 ? 1 : 2], tema: "", pm: pmDefault(pmOf(cur).meal), img: {} };
+    const fresh: State = { ...initState(cur.site, cur.sxi), tab: cur.tab, jn: cur.jn, zona: cur.zona, ksite: cur.ksite, camp: cur.camp, rule: cur.rule, tfFmt: cur.tfFmt, pt: cur.pt, days: cur.days, ks: KS[cur.tfFmt === 1 ? 1 : 2], tema: "", pm: pmDefault(pmOf(cur).meal),
+      img: Object.fromEntries(Object.entries(cur.img ?? {}).filter(([k]) => /\d{4}-\d{2}-\d{2}:/.test(k) && !k.includes(cur.dt + ":"))) };
     saveDraft(fresh, workDay(), meta.current); // "base" tidak diubah, jadi setelah dimuat ulang pola ini terkirim sebagai perubahan
-    await idbClear(ns);
+    await idbClear(ns, cur.dt);
     location.reload();
   };
   const askReset = () => setAsk({
@@ -399,19 +400,11 @@ export default function App() {
                         {["Breakfast", "Lunch", "Dinner", "Supper"].map((m) => <option key={m}>{m}</option>)}
                       </select>
                     </div>
-                    <div><label htmlFor="dt">Tanggal</label><input id="dt" type="date" value={s.dt} min={addDays(workDay(), -KEEP)} onChange={(e) => e.target.value && setS((x) => switchDay(x, e.target.value, workDay()))} /></div>
+                    <div><label htmlFor="dt">Tanggal</label><input id="dt" type="date" value={s.dt} min={addDays(workDay(), 1 - KEEP)} onChange={(e) => e.target.value && setS((x) => switchDay(x, e.target.value, workDay()))} /></div>
                   </div>
                   <label className="chk"><input type="checkbox" checked={s.mealAuto} onChange={(e) => up(e.target.checked ? { mealAuto: true, meal: mealByHour(new Date().getHours()) } : { mealAuto: false })} /> Waktu makan otomatis sesuai jam</label>
                   <div className="note">Breakfast 00.00-08.59, Lunch 09.00-13.59, Dinner 14.00-17.59, Supper 18.00-23.59. Hari berganti pukul 00.00. Memilih sendiri mematikan otomatis.</div>
-                  <div className="note">Isian menu disimpan per tanggal selama {KEEP} hari, dan tanggal mendatang boleh diisi lebih dulu: pilih tanggalnya di atas. Hari ini: {pad(dateParts(workDay()).d)} {dateParts(workDay()).m.slice(0, 3)}.</div>
-                  {(() => {
-                    const ds = [...new Set([...Object.keys(s.days ?? {}), s.dt, workDay()])].sort();
-                    return ds.length > 1 && (
-                      <div className="acts" role="group" aria-label="Tanggal yang sudah ada isiannya">
-                        {ds.map((d) => { const q = dateParts(d); return <button key={d} type="button" className={"mini" + (d === s.dt ? " on" : "")} aria-pressed={d === s.dt} onClick={() => setS((x) => switchDay(x, d, workDay()))}>{q.hari.slice(0, 3)} {pad(q.d)} {q.m.slice(0, 3)}{d === workDay() ? " (hari ini)" : ""}</button>; })}
-                      </div>
-                    );
-                  })()}
+                  <div className="note">Ganti tanggal untuk mengisi hari lain, termasuk hari mendatang. Isian dan foto menu tiap tanggal terhapus otomatis {KEEP} hari kemudian.</div>
                   <div className="g1" style={{ marginTop: 12 }}>
                     <label htmlFor="jn">Jenis menu</label>
                     <ComboInput id="jn" value={s.jn} placeholder="Pilih atau ketik sendiri" options={JENIS} onChange={(v) => up({ jn: v })} />
@@ -469,7 +462,7 @@ export default function App() {
             </section>
               </>
             )}
-            {s.tab === "tf" && <TestFoodTab s={s} up={up} setList={setList} sync={sync} copy={copy} wa={wa} toast={toast} ns={ns} />}
+            {s.tab === "tf" && <TestFoodTab s={s} up={up} setList={setList} sync={sync} copy={copy} wa={wa} toast={toast} ns={ns} brand={brand} />}
             {s.tab === "kal" && <KaloriTab s={s} up={up} setRows={setRows} setSlots={setSlots} sync={sync} copy={copy} wa={wa} toast={toast} ns={ns} brand={brand} confirm={setAsk} />}
             {s.tab === "gram" && <Gramasi s={s} setS={setS} syncOf={syncOf} ns={ns} toast={toast} confirm={setAsk} />}
             {s.tab === "his" && (

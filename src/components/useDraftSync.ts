@@ -11,7 +11,7 @@
 //   drafnya, perangkat menggabungkan, lalu mengirim ulang.
 // - Kalau sinkronisasi dimatikan (enabled = false) atau site belum diberi nama, tidak ada yang dikirim atau diambil.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { rollDays } from "@/lib/days";
+import { pruneImg, rollDays } from "@/lib/days";
 import { merge3 } from "@/lib/merge";
 import { State, synced } from "@/lib/report";
 import { workDay } from "@/lib/text";
@@ -120,9 +120,10 @@ export function useDraftSync({ s, setS, loaded, authed, enabled, site, day, meta
       const { open, days } = rollDays(r.state as Partial<State>, day.current), untouched = localJson() === meta.current.base;
       setS((p) => {
         const add = Object.fromEntries(Object.entries(days).filter(([k]) => k !== p.dt && !(p.days && k in p.days)));
+        const img = Object.fromEntries(Object.entries(pruneImg((r.state as Partial<State>).img, day.current, true)).filter(([k]) => !(p.img && k in p.img)));
         const useOpen = open && untouched && p.dt === day.current;
-        if (!Object.keys(add).length && !useOpen) return p;
-        return { ...p, ...(useOpen ? open : {}), days: { ...p.days, ...add } };
+        if (!Object.keys(add).length && !Object.keys(img).length && !useOpen) return p;
+        return { ...p, ...(useOpen ? open : {}), days: { ...p.days, ...add }, img: { ...p.img, ...img } };
       });
     }
     ready.current = true; // draf server sudah dilihat: sekarang boleh mengirim

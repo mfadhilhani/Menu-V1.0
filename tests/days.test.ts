@@ -1,7 +1,7 @@
 // Uji isian menu per tanggal: pindah tanggal, simpan 7 hari, dan hari baru.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addDays, prune, rollDays, switchDay } from "@/lib/days";
+import { addDays, oldSlot, prune, pruneImg, rollDays, slotKey, switchDay } from "@/lib/days";
 import { baseState } from "./fixtures";
 
 test("days: pindah ke tanggal mendatang lalu kembali, isian masing-masing tetap", () => {
@@ -17,10 +17,12 @@ test("days: pindah ke tanggal mendatang lalu kembali, isian masing-masing tetap"
   assert.ok(!("2026-12-13" in back.days!));
 });
 
-test("days: lebih dari 7 hari lalu dihapus, data rusak dibuang", () => {
+test("days: isian tanggal D terhapus pada D+7, data rusak dibuang", () => {
   const md = baseState().md, d = { md, tema: "", live: false, liveMenu: "" };
-  const p = prune({ "2026-12-05": d, "2026-12-06": d, "2026-12-20": d, bad: d, "2026-12-07": { x: 1 } }, "2026-12-13");
-  assert.deepEqual(Object.keys(p).sort(), ["2026-12-06", "2026-12-20"]);
+  const p = prune({ "2026-12-06": d, "2026-12-07": d, "2026-12-20": d, bad: d, "2026-12-08": { x: 1 } }, "2026-12-13");
+  assert.deepEqual(Object.keys(p).sort(), ["2026-12-07", "2026-12-20"]);
+  assert.deepEqual(Object.keys(prune({ "2026-12-15": d }, "2026-12-21")), ["2026-12-15"]);
+  assert.deepEqual(Object.keys(prune({ "2026-12-15": d }, "2026-12-22")), []);
   assert.equal(addDays("2026-12-31", 1), "2027-01-01");
 });
 
@@ -35,4 +37,17 @@ test("days: hari baru menyimpan isian kemarin dan membuka isian hari ini yang su
   assert.equal(r.open!.tema, "Mie Aceh");
   assert.equal(r.days["2026-12-12"].md.Dinner.menu[0].n, "Kemarin");
   assert.ok(!("2026-12-13" in r.days));
+});
+
+test("days: foto poster per tanggal ikut terhapus 7 hari kemudian", () => {
+  const k = "slot:" + slotKey("", "2026-12-15", "D-sl-m1"), ks = "slot:" + slotKey("Abc|", "2026-12-15", "D-sl-m1");
+  assert.equal(oldSlot(k, "2026-12-21"), false);
+  assert.equal(oldSlot(k, "2026-12-22"), true);
+  assert.equal(oldSlot(ks, "2026-12-22"), true);
+  assert.equal(oldSlot("slot:D-sl-m1", "2026-12-15"), true);      // format lama tanpa tanggal
+  assert.equal(oldSlot("slot:gram-L-1", "2026-12-15"), false);    // foto Gramasi bukan foto poster
+  const ref = { f: ["a".repeat(32)], m: [{}] };
+  const img = { [k]: ref, "slot:gram-L-1": ref, tfphotos: ref, "slot:2026-12-01:D-sl-m1": ref };
+  assert.deepEqual(Object.keys(pruneImg(img, "2026-12-16")).sort(), [k, "slot:gram-L-1", "tfphotos"].sort());
+  assert.deepEqual(Object.keys(pruneImg(img, "2026-12-16", true)), [k]);
 });

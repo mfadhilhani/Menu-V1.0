@@ -110,16 +110,16 @@ export default function Gramasi({ s, setS, syncOf, ns, toast, confirm }: Props) 
         const photo = ph.map[ids[i]];
         return (
           <div key={r.no} style={{ margin: "8px 0" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "24px 1fr 76px 92px", gap: 8, alignItems: "center" }}>
+          <div className="gr-row">
             <b>{r.no}</b>
-            <div style={{ display: "flex", gap: 6, minWidth: 0 }}>
+            <div className="gr-name">
               {i === 7 && (
-                <select aria-label="Isi nomor 8" value={p.buah ? "b" : "a"} onChange={(e) => setPm({ buah: e.target.value === "b" })} style={{ width: "auto" }}>
+                <select aria-label="Isi nomor 8" value={p.buah ? "b" : "a"} onChange={(e) => setPm({ buah: e.target.value === "b" })} >
                   <option value="a">Agar-agar</option><option value="b">Buah</option>
                 </select>
               )}
               {i === 7 && !p.buah ? null : (
-                <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ minWidth: 0 }}>
                   <NameInput label={`Nama nomor ${r.no}`} value={r.fixed ? (tfRow(i)?.n ?? "") : p.n[i]} placeholder={i === 7 ? "Nama buah" : r.name || "Nama makanan"}
                     onChange={(v) => (r.fixed ? editTf(i, v) : edit("n", i, v))}
                     onFood={(f) => { const sid = r.fixed ? tfRow(i)?.sid : undefined; if (sid) syncOf(p.meal).food(sid, f); else if (r.fixed) editTf(i, f.nama); else edit("n", i, f.nama); }} />
@@ -137,7 +137,7 @@ export default function Gramasi({ s, setS, syncOf, ns, toast, confirm }: Props) 
             </div>
           </div>
           {r.std != null && (
-            <p className="gr-n" style={{ margin: "3px 0 0 32px" }}>
+            <p className="gr-n">
               {r.ok == null ? `Standar ${r.std} gr` : r.ok ? <><b className="gr-b ok">✓</b>Sesuai standar ({r.std} gr)</> : <><b className="gr-b no">✗</b>Kurang {Math.round((r.std - (num(r.gram) ?? 0)) * 10) / 10} gr dari standar {r.std} gr</>}
             </p>
           )}

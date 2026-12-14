@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 // Gambar yang disinkronkan antar perangkat (foto poster, kolase, gambar Laporan Harian) disimpan di Vercel Blob (private).
 // Nama file = hash isinya, jadi foto yang sama tidak diunggah dua kali. Dihapus otomatis TTL_DAYS hari setelah diunggah.
 // Daftar "foto ini milik kotak mana" ada di draf Sheet (state.img), bukan di sini.
-const H = /^[a-f0-9]{32}$/, MAX = 4_000_000, TTL_DAYS = 3;
+const H = /^[a-f0-9]{32}$/, MAX = 4_000_000, TTL_DAYS = 15;  // foto poster disimpan 7 hari setelah tanggalnya, dan tanggal bisa diisi sampai 7 hari lebih dulu
 const enabled = () => !!process.env.BLOB_READ_WRITE_TOKEN;
 const sniff = (d: Buffer) =>
   d[0] === 0xff && d[1] === 0xd8 ? "image/jpeg"

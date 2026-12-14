@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { aiAllowed, aiRefund, guard } from "@/lib/auth";
-import { AIError, askGemini, cachedAI } from "@/lib/gemini";
+import { AIError, askGemini, cachedAI, refsFor } from "@/lib/gemini";
 import { addFood, listFoods } from "@/lib/store";
 import { clean, norm, similar, toTitle } from "@/lib/text";
 
@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
       // Kata yang sudah ada di Sheet dianggap ejaan benar, jadi tidak boleh diubah oleh koreksi AI.
       const known = new Set(foods.flatMap((f) => f.key.split(" ")).filter(Boolean));
       try {
-        ai = await askGemini(nm, known);
+        ai = await askGemini(nm, known, refsFor(nm, foods));
       } catch (e) {
         if (e instanceof AIError && (e.code === "busy" || e.code === "quota" || e.code === "config")) aiRefund();
         throw e;
