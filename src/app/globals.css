@@ -297,12 +297,6 @@
       #sug button{display:flex;justify-content:space-between;gap:8px;width:100%;border:0;border-bottom:1px solid var(--bd);border-radius:0;text-align:left;background:none;padding:9px 10px}
       #sug button:last-child{border-bottom:0}
       #sug button span{color:var(--mut);font-size:12px;white-space:nowrap}
-      .hr{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0;border-bottom:1px dashed var(--bd);align-items:center}
-      .hr .hn{flex:1 1 60%;font-weight:600}
-      .hr .x{width:36px}
-      .hr .hk{width:110px}
-      .hr .hi{width:64px;text-align:center}
-      .hr .hd2{flex:1 1 180px}
 
       /* ===== Next.js: komponen React ===== */
       .ni{position:relative;min-width:0}
@@ -317,8 +311,6 @@
       div.ic{display:flex;align-items:center;justify-content:center;height:40px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);font-size:18px}
       .chk{display:flex;gap:6px;align-items:center;margin-top:8px;color:var(--tx)}
       .chk input{width:auto}
-      .hr .hs{width:130px}
-      .hr .hm{flex:1 1 100%;font-size:11px;color:var(--mut)}
       .dlg-bg{position:fixed;inset:0;background:rgba(5,15,35,.55);display:flex;align-items:center;justify-content:center;z-index:100;padding:16px}
       .dlg{background:var(--card);border-radius:12px;padding:18px;max-width:380px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.35)}
       .dlg h3{margin:0 0 6px;color:var(--nv);font-size:16px}
@@ -438,7 +430,6 @@ button.d{background:var(--dg);color:var(--card);border-color:var(--dg);font-weig
   .cd{width:calc((100% - 16px) / 3)}
   .cd button{font-size:12px;padding:8px 2px}
   .cvs.narrow{max-width:100%}
-  .hr .hd2{flex:1 1 100%}
   .foldsum{text-align:left}
 }
 @media (max-width:400px){
@@ -628,3 +619,17 @@ input.gr-ok{border-color:#15803d;box-shadow:inset 0 0 0 1px #15803d}input.gr-no{
   .gr-row>.gr-name{grid-column:2/4}
   .gr-row>:nth-child(3){grid-column:2}
 }
+
+/* Riwayat makanan: baris ringkas, dibuka untuk diubah */
+details.hr{display:block;padding:0;border-bottom:1px solid var(--bd)}
+details.hr>summary{display:flex;align-items:center;gap:8px;padding:12px 2px;min-height:48px;cursor:pointer;list-style:none}
+details.hr>summary::-webkit-details-marker{display:none}
+details.hr>summary::after{content:"▾";color:var(--mut);transition:transform .15s}
+details.hr[open]>summary::after{transform:rotate(180deg)}
+details.hr .hn{flex:1 1 auto;min-width:0;font-weight:600;overflow-wrap:anywhere}
+details.hr .hkv{font-size:13px;white-space:nowrap;color:var(--mut)}
+details.hr .hb{font-size:11px;padding:3px 8px;border-radius:999px;white-space:nowrap;background:#f6c34433;color:#b7791f;font-weight:600}
+details.hr .hb.ok{background:#2f855a22;color:#2f855a}
+details.hr .hed{padding:0 2px 12px}
+details.hr .hed label{display:block;font-size:12px;margin:8px 0 4px;color:var(--mut)}
+details.hr .hm{align-self:end;padding-bottom:10px;font-size:12px;color:var(--mut)}

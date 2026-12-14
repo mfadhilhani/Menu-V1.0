@@ -470,7 +470,7 @@ export default function App() {
                 <div className="acts" style={{ margin: "0 0 12px" }}>
                   <button type="button" onClick={() => document.getElementById("simpanan-foto")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Ke simpanan foto menu ↓</button>
                 </div>
-                <RiwayatTab toast={toast} />
+                <RiwayatTab toast={toast} confirm={setAsk} />
                 <PhotoLibSection toast={toast} confirm={setAsk} />
               </>
             )}
