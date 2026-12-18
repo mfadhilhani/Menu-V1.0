@@ -1,8 +1,8 @@
 // Pembuatan MP4 di server (ffmpeg). Hanya diimpor dari route API, tidak pernah dari browser.
 // Hasil: H.264 High@4.0, yuv420p, 1920x1080, 25 fps (standar TV PAL di Indonesia), AAC senyap,
 // moov di depan (faststart). Format ini diputar oleh TV, iPhone/Android, dan WhatsApp.
-// Diuji dengan 6 kartu berfoto (mesin 2 core): preset veryfast + keyframe tiap 5 detik = ~0,8 MB, ~15 detik.
-// (ultrafast lebih cepat sedikit tapi ~4,7 MB, melewati batas jawaban Vercel 4,5 MB.)
+// Diukur dengan 8 gambar 1080p di 1 core (setara fungsi Vercel Hobby): ~15 detik, ~1,2 MB.
+// (ultrafast hanya ~3 detik lebih cepat tapi ~6 MB, melewati batas jawaban Vercel 4,5 MB.)
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -35,19 +35,23 @@ export function ffmpegArgs(files: string[], sec: number, out: string) {
   const fit = `scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=0xCEDEEB,setsar=1,format=yuv420p,` +
     // fps=... wajib: loop tidak mencantumkan frame rate (1/0), dan xfade di ffmpeg statis (ffmpeg-static) menolaknya.
     `loop=loop=-1:size=1:start=0,setpts=N/${FPS}/TB,fps=${FPS},trim=duration=${len.toFixed(3)}`;
-  const parts = files.map((_, i) => `[${i}:v]${fit}[v${i}]`);
-  let last = "v0";
+  // Fade dari/ke putih di awal dan akhir = xfade dengan klip putih pendek, jadi hanya frame tepi yang diolah.
+  // (Filter fade bercolor mengolah setiap frame video: dulu ~3/4 waktu pembuatan habis di situ.)
+  const white = `color=c=white:s=${W}x${H}:r=${FPS}:d=${EDGE},format=yuv420p,setsar=1`;
+  const parts = [`${white}[w0]`, `${white}[w1]`, ...files.map((_, i) => `[${i}:v]${fit}[v${i}]`)];
+  parts.push(`[w0][v0]xfade=transition=fade:duration=${EDGE}:offset=0[s0]`);
+  let last = "s0";
   for (let i = 1; i < n; i++) {
     const o = `x${i}`;
     parts.push(`[${last}][v${i}]xfade=transition=fade:duration=${FADE}:offset=${(i * sec).toFixed(3)}[${o}]`);
     last = o;
   }
-  parts.push(`[${last}]fade=t=in:st=0:d=${EDGE}:color=white,fade=t=out:st=${(total - EDGE).toFixed(3)}:d=${EDGE}:color=white[vout]`);
+  parts.push(`[${last}][w1]xfade=transition=fade:duration=${EDGE}:offset=${(total - EDGE).toFixed(3)}[vout]`);
   args.push(
     "-filter_complex", parts.join(";"),
     "-map", "[vout]", "-map", `${n}:a`,
     "-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage", "-crf", "22",
-    "-profile:v", "high", "-level", "4.0", "-pix_fmt", "yuv420p", "-r", String(FPS), "-g", String(FPS * 5),
+    "-profile:v", "high", "-level", "4.0", "-pix_fmt", "yuv420p", "-r", String(FPS), "-g", String(FPS * 10), "-bf", "0",
     "-c:a", "aac", "-b:a", "64k",
     "-t", total.toFixed(3), "-movflags", "+faststart", out,
   );

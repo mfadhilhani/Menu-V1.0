@@ -123,7 +123,7 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
     const frames = await tvFrames(views, meta, brand);
     if (!frames.length) throw new Error("Isi nama atau foto minimal satu menu");
     let blobs: Blob[] = [];
-    for (const q of [0.82, 0.7, 0.6]) {           // kiriman kecil = unggah cepat di data HP, dan di bawah batas Vercel 4,5 MB
+    for (const q of [0.75, 0.65, 0.55]) {         // kiriman kecil = unggah cepat di data HP (video dikompres ulang, beda mutu tak terlihat), dan di bawah batas Vercel 4,5 MB
       blobs = await Promise.all(frames.map((c) => blobOf(c, "image/jpeg", q)));
       if (blobs.reduce((a, b) => a + b.size, 0) < 4_000_000) break;
     }

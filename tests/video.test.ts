@@ -9,7 +9,8 @@ test("ffmpegArgs: satu input per gambar, crossfade di antaranya, durasi n*sec+fa
   const a = ffmpegArgs(["a.jpg", "b.jpg", "c.jpg"], 5, "out.mp4");
   assert.equal(a.filter((x) => x === "-i").length, 4); // 3 gambar + audio senyap
   const fc = a[a.indexOf("-filter_complex") + 1];
-  assert.equal((fc.match(/xfade=/g) || []).length, 2);
+  assert.equal((fc.match(/xfade=/g) || []).length, 4); // 2 antar gambar + masuk/keluar dari putih
+  assert.ok(!/\bfade=t=/.test(fc)); // filter fade lama mengolah setiap frame (lambat)
   assert.equal(a[a.lastIndexOf("-t") + 1], (3 * 5 + VIDEO.FADE).toFixed(3));
   assert.ok(a.includes("+faststart"));
 });
