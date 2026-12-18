@@ -1,16 +1,15 @@
 // Pembuatan MP4 di server (ffmpeg). Hanya diimpor dari route API, tidak pernah dari browser.
-// Hasil: H.264 High@4.0, yuv420p, 1920x1080, 25 fps (standar TV PAL di Indonesia), AAC senyap,
+// Hasil: H.264 High@4.0, yuv420p, 1280x720 (HD), 25 fps (standar TV PAL di Indonesia), AAC senyap,
 // moov di depan (faststart). Format ini diputar oleh TV, iPhone/Android, dan WhatsApp.
-// Diukur dengan 8 gambar 1080p di 1 core (setara fungsi Vercel Hobby): ~12-14 detik; ~1,2 MB untuk kartu
-// sederhana, ~3,6 MB untuk kartu penuh foto rinci.
-// (ultrafast hanya ~3 detik lebih cepat tapi ~6 MB, melewati batas jawaban Vercel 4,5 MB.)
+// 720p, bukan 1080p: di 1 core (setara fungsi Vercel Hobby) 8 gambar 1080p butuh ~12-14 detik dan bisa ~3,6 MB;
+// 720p sekitar separuh waktunya dan berkasnya.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export const VIDEO = { W: 1920, H: 1080, FPS: 25, FADE: 0.6, EDGE: 0.5, MAX_FRAMES: 10, MIN_SEC: 2, MAX_SEC: 15, MAX_FRAME_BYTES: 3_000_000 };
+export const VIDEO = { W: 1280, H: 720, FPS: 25, FADE: 0.6, EDGE: 0.5, MAX_FRAMES: 10, MIN_SEC: 2, MAX_SEC: 15, MAX_FRAME_BYTES: 3_000_000 };
 
 // Urutan: FFMPEG_PATH (kalau diisi) -> paket ffmpeg-static -> "ffmpeg" di PATH server.
 async function ffmpegPath() {

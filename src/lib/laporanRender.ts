@@ -94,20 +94,18 @@ export async function renderPptx(slides: Slide[], urls: Record<string, string>):
   const inch = (v: number) => v / 72, raw = (u: string) => u.replace(/^data:/, "");
   const align = (e: Box) => (e.align === "c" ? "center" : e.align === "r" ? "right" : "left") as "center" | "right" | "left";
   const valign = (e: Box) => (e.valign === "t" ? "top" : e.valign === "b" ? "bottom" : "middle") as "top" | "bottom" | "middle";
-  const bgs = new Map<string, string>();
+  const masters = new Set<string>();
   for (const s of slides) {
-    const sl = p.addSlide();
-    // Latar dipasang sebagai gambar penuh di lapisan paling bawah, bukan "background" slide: latar gambar tidak tampil
-    // (slide putih) di sebagian aplikasi, misalnya WPS dan PowerPoint di HP.
-    let bg = bgs.get(s.bg);
-    if (!bg) {
+    // Latar = gambar penuh di master (tata letak) slide, bukan "background" slide (tidak tampil/putih di WPS dan
+    // PowerPoint HP) dan bukan gambar di slide (ikut terpilih dan tergeser saat mengetuk teks atau foto untuk diedit).
+    if (!masters.has(s.bg)) {
       const r = await fetch(`/assets/laporan/${s.bg}`);
       if (!r.ok) throw new Error(`Latar ${s.bg} tidak bisa dimuat. Periksa koneksi lalu coba lagi.`);
-      bg = raw(await blobToDataUrl(await r.blob()));
-      bgs.set(s.bg, bg);
+      const data = raw(await blobToDataUrl(await r.blob()));
+      p.defineSlideMaster({ title: s.bg, background: { color: "FFFFFF" }, objects: [{ image: { data, x: 0, y: 0, w: SLIDE_W / 72, h: SLIDE_H / 72 } }] });
+      masters.add(s.bg);
     }
-    sl.background = { color: "FFFFFF" };
-    sl.addImage({ data: bg, x: 0, y: 0, w: SLIDE_W / 72, h: SLIDE_H / 72 });
+    const sl = p.addSlide({ masterName: s.bg });
     const done = new Set<string>();
     for (const e of s.els) {
       if (e.t === "img") { const u = urls[e.key]; if (u) sl.addImage({ data: raw(u), x: inch(e.x), y: inch(e.y), w: inch(e.w), h: inch(e.h) }); continue; }

@@ -110,19 +110,29 @@ export default function LaporanTab({ toast, ns, go }: Props) {
 
   const rows3 = useMemo(() => rekapWindow(rekap, L.date), [rekap, L.date]);
 
+  const pptxFile = async (...a: Parameters<typeof renderPptx>) => { const b = await renderPptx(...a); return new File([b], `${laporanName(L.date)}.pptx`, { type: b.type }); };
+  // PPTX disiapkan di latar 1 detik setelah isian tenang: menu bagikan HP (PowerPoint/WPS) hanya mau dibuka langsung
+  // dari ketukan, tidak setelah menunggu berkas selesai dibuat.
+  const prePptx = useRef<{ p: Promise<File>; f?: File } | null>(null);
+
   // Pratinjau 6 slide (digambar ulang setiap isian berubah).
   const cvs = useRef<(HTMLCanvasElement | null)[]>([]);
   useEffect(() => {
     if (!ready) return;
-    let dead = false;
+    let dead = false, pre: ReturnType<typeof setTimeout> | undefined;
     const t = setTimeout(async () => {
       try {
         const pr = await prepare(blobs()), slides = buildSlides(L, rows3, pr.dims);
         for (let i = 0; i < slides.length; i++) { const c = cvs.current[i]; if (dead || !c) return; drawSlide(c, slides[i], await loadBg(slides[i].bg), pr.bmps, 960); }
+        pre = setTimeout(() => {
+          const j: { p: Promise<File>; f?: File } = { p: pptxFile(slides, pr.urls) };
+          j.p.then((f) => { j.f = f; }, () => {});   // gagal di latar: dibuat ulang saat tombol diketuk
+          if (!dead) prePptx.current = j;
+        }, 1000);
       } catch (e) { console.error("[laporan]", e); }
     }, 250);
-    return () => { dead = true; clearTimeout(t); };
-  }, [L, rows3, blobs, lapVer, ready]);
+    return () => { dead = true; clearTimeout(t); clearTimeout(pre); prePptx.current = null; };
+  }, [L, rows3, blobs, lapVer, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const make = async () => { const pr = await prepare(blobs()); return { pr, slides: buildSlides(L, rows3, pr.dims) }; };
   const guardBusy = async (name: string, fn: () => Promise<void>) => {
@@ -130,11 +140,21 @@ export default function LaporanTab({ toast, ns, go }: Props) {
     setBusy(name);
     try { await fn(); } catch (e) { console.error("[laporan]", e); toast("Gagal membuat berkas: " + (e instanceof Error ? e.message : "coba lagi")); } finally { setBusy(""); }
   };
-  const keep = (f: File) => { setOut((o) => [f, ...o.filter((x) => x.name !== f.name)]); saveFile(f); toast(`${f.name.endsWith(".pdf") ? "PDF" : "PPTX"} diunduh. Kalau tidak terbuka, ketuk "Buka / bagikan" di bawah.`); };
-  const pptx = () => guardBusy("PPTX", async () => {
-    const { pr, slides } = await make(), b = await renderPptx(slides, pr.urls);
-    keep(new File([b], `${laporanName(L.date)}.pptx`, { type: b.type }));
-  });
+  const keep = (f: File, open = false) => {
+    setOut((o) => [f, ...o.filter((x) => x.name !== f.name)]);
+    // HP: menu bagikan (pilih PowerPoint / WPS untuk langsung mengedit). Komputer, atau HP yang menolak membagikan PPTX: diunduh.
+    if (open && matchMedia("(pointer: coarse)").matches) { void shareFile(f, toast); return; }
+    saveFile(f); toast(`${f.name.endsWith(".pdf") ? "PDF" : "PPTX"} diunduh. Kalau tidak terbuka, ketuk "Buka / bagikan" di bawah.`);
+  };
+  const pptx = () => {
+    const f = prePptx.current?.f;
+    if (f) { keep(f, true); return; }
+    guardBusy("PPTX", async () => {
+      let f = await prePptx.current?.p.catch(() => null);
+      if (!f) { const { pr, slides } = await make(); f = await pptxFile(slides, pr.urls); }
+      keep(f, true);
+    });
+  };
   const pdf = () => guardBusy("PDF", async () => {
     const { pr, slides } = await make();
     keep(new File([new Uint8Array(await renderPdf(slides, pr.bmps))], `${laporanName(L.date)}.pdf`, { type: "application/pdf" }));
@@ -161,7 +181,7 @@ export default function LaporanTab({ toast, ns, go }: Props) {
     <>
       <section aria-labelledby="hv-lap">
         <h2 id="hv-lap">Laporan Safety Daily Report DPS</h2>
-        <p className="hint" style={{ marginTop: 0 }}>Isi bagian di bawah, lalu unduh PPTX dan PDF. Nama berkas: <b>{laporanName(L.date)}</b></p>
+        <p className="hint" style={{ marginTop: 0 }}>Isi bagian di bawah, lalu unduh PPTX dan PDF. Di HP, Unduh PPTX membuka menu bagikan (bila HP mendukung): pilih PowerPoint atau WPS untuk langsung mengedit. Nama berkas: <b>{laporanName(L.date)}</b></p>
         <div className="g2">
           <div><label htmlFor="lp-date">Tanggal laporan</label><input id="lp-date" type="date" value={L.date} onChange={(e) => up({ date: e.target.value || todayStr() })} /></div>
           <div><label htmlFor="lp-shift">Shift inspeksi</label><select id="lp-shift" value={L.shift} onChange={(e) => up({ shift: e.target.value as "Pagi" | "Malam" })}><option>Pagi</option><option>Malam</option></select></div>

@@ -121,10 +121,15 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
   // berubah (job.gen = versi isian saat dibuat). Tombol tinggal memakai hasil itu, atau menunggu sisanya.
   const gen = useRef(0), job = useRef<{ gen: number; p: Promise<File>; ac: AbortController } | null>(null);
   const buildVideo = async (views: SlotView[], meta: { jenis: string; site: string }, name: string, signal: AbortSignal): Promise<File> => {
-    const frames = await tvFrames(views, meta, brand);
+    // Kartu digambar 1920x1080 lalu dikecilkan ke ukuran video (720p): kiriman lebih kecil, server tidak perlu mengecilkan.
+    const frames = (await tvFrames(views, meta, brand)).map((c) => {
+      const d = document.createElement("canvas"); d.width = 1280; d.height = 720;
+      const x = d.getContext("2d")!; x.imageSmoothingQuality = "high"; x.drawImage(c, 0, 0, d.width, d.height);
+      return d;
+    });
     if (!frames.length) throw new Error("Isi nama atau foto minimal satu menu");
     let blobs: Blob[] = [];
-    for (const q of [0.75, 0.65, 0.55]) {         // kiriman kecil = unggah cepat di data HP (video dikompres ulang, beda mutu tak terlihat), dan di bawah batas Vercel 4,5 MB
+    for (const q of [0.85, 0.75, 0.65, 0.55]) {         // kiriman kecil = unggah cepat di data HP (video dikompres ulang, beda mutu tak terlihat), dan di bawah batas Vercel 4,5 MB
       blobs = await Promise.all(frames.map((c) => blobOf(c, "image/jpeg", q)));
       if (blobs.reduce((a, b) => a + b.size, 0) < 4_000_000) break;
     }
@@ -259,7 +264,7 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
         <button type="button" className="p" disabled={!hasKolase} onClick={() => guard(() => send("kolase"))}>Kirim poster kode warna + pesan kode warna ke WhatsApp</button>
       </div>
       <h3 className="ph">Video untuk TV (MP4)</h3>
-      <p className="hint">Urutan: sampul (jenis menu, site, dan logo site dari Info umum), kartu kode warna tiap menu, lalu penutup “Selamat Menikmati”. 5 detik per gambar, ukuran 1920×1080. Video sudah disiapkan otomatis beberapa detik setelah isian selesai, jadi tombol biasanya langsung memberi hasil.</p>
+      <p className="hint">Urutan: sampul (jenis menu, site, dan logo site dari Info umum), kartu kode warna tiap menu, lalu penutup “Selamat Menikmati”. 5 detik per gambar, ukuran 1280×720 (HD). Video sudah disiapkan otomatis beberapa detik setelah isian selesai, jadi tombol biasanya langsung memberi hasil.</p>
       <div className="acts">
         <button type="button" className="p" disabled={!hasKolase || !!vbusy} onClick={makeVideo}>{vbusy || (vid ? "Buat ulang video" : "Buat video TV (MP4)")}</button>
       </div>
