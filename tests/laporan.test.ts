@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import JSZip from "jszip";
-import { briefToRekap, buildSlides, dailyLaporan, daysInMonth, defaultLaporan, fit, IMG, jmlText, laporanName, periode, rekapName, rekapRows, rekapWindow, sanitizeLaporan, sanitizeRekap, tglPanjang, type Box, type Dims, type El } from "@/lib/laporan";
+import { briefToRekap, buildSlides, gridOf, dailyLaporan, daysInMonth, defaultLaporan, fit, IMG, jmlText, laporanName, periode, rekapName, rekapRows, rekapWindow, sanitizeLaporan, sanitizeRekap, tglPanjang, type Box, type Dims, type El } from "@/lib/laporan";
 import { makePdf } from "@/lib/pdf";
 import { makeXlsx, XS } from "@/lib/xlsx";
 
@@ -153,4 +153,22 @@ test("dailyLaporan: hari baru kembali ke isian bawaan", () => {
   assert.equal(n.pengawas, ""); assert.equal(n.temuan, ""); assert.equal(n.tindakan, "");
   assert.equal(n.jenis, "negatif"); assert.equal(n.status, "Close");
   assert.deepEqual(n, defaultLaporan("2026-11-02"));
+});
+
+test("slide 4: judul kotak bisa diganti, kosong/rusak kembali ke bawaan", () => {
+  const s4 = buildSlides({ ...L(), judul: { ...L().judul, hyg: "Inspeksi gudang" } }, [], {})[3].els;
+  assert.equal(boxes(s4).filter((b) => b.fill === "FFD965")[0].text, "Inspeksi gudang");
+  assert.equal(sanitizeLaporan({ judul: { hyg: 5 } }, "2026-11-01").judul.hyg, "Daily personal hygiene inspection");
+});
+
+test("PPTX tabel: kotak bertanda tb jadi kisi tabel dengan sel gabungan", () => {
+  const s3 = buildSlides(L(), rekapWindow({}, "2026-11-03"), {})[2].els;
+  const safe = gridOf(boxes(s3).filter((b) => b.tb === "safe"));
+  assert.equal(safe.colW.length, 2);
+  assert.equal(safe.rowH.length, 4);
+  assert.deepEqual(safe.cells.filter((c) => c.cs === 2).map((c) => c.box.text), ["HARI KERJA AMAN TANPA LTI"]);
+  const rek = gridOf(boxes(s3).filter((b) => b.tb === "rekap"));
+  assert.equal(rek.colW.length, 4);
+  assert.equal(rek.rowH.length, 1 + 7);   // judul kolom + minimal 7 baris di awal bulan
+  assert.ok(rek.cells.every((c) => c.rs === 1 && c.cs === 1));
 });

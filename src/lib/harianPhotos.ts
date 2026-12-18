@@ -72,10 +72,14 @@ export function setScan(id: string, f: File, defLay: Lay = "v") {
 export async function buildImage(files: File[], lay: Lay): Promise<Blob | null> {
   if (!files.length) return null;
   const im = await Promise.all(files.map(drawable)), G = 8;
+  if (im.length === 1) lay = "v";   // satu foto: dipakai utuh, tidak dipotong jadi kotak kolase
   let W = 0, H = 0; const pos: [number, number, number, number][] = [];
   if (lay === "g") {
-    const cw = 540, n = im.length; W = cw * 2 + G; H = Math.ceil(n / 2) * (cw + G) - G;
-    im.forEach((_, i) => pos.push([(i % 2) * (cw + G), (i >> 1) * (cw + G), i === n - 1 && i % 2 === 0 ? W : cw, cw]));
+    // Kolase 2 kolom (kotak, dipotong rapi). Foto terakhir yang sendirian dipasang selebar kolase dengan bentuk aslinya.
+    const cw = 540, n = im.length, odd = n % 2 === 1; W = cw * 2 + G;
+    im.forEach((_, i) => { if (!(odd && i === n - 1)) pos.push([(i % 2) * (cw + G), (i >> 1) * (cw + G), cw, cw]); });
+    H = (n >> 1) * (cw + G) - (odd ? 0 : G);
+    if (odd) { const last = im[n - 1], h = Math.round((last.height * W) / last.width); pos.push([0, H, W, h]); H += h; }
   } else if (lay === "v") {
     W = 1080; let y = 0; im.forEach((i) => { const x = Math.round((i.height * W) / i.width); pos.push([0, y, W, x]); y += x + G; }); H = y - G;
   } else {

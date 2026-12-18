@@ -4,6 +4,7 @@ import { BARANG, Rep, Suhu, SUHU } from "@/lib/harian";
 import { buildImage, markSent, peekPhotos, usePhotos, usePhotoVersion } from "@/lib/harianPhotos";
 import { sendImage } from "@/lib/share";
 import { todayStr } from "@/lib/text";
+import ChecklistPenerimaan from "./ChecklistPenerimaan";
 import PhotoReport from "./PhotoReport";
 
 const gid = (t: Suhu, k: string) => `${t}_${k}`;
@@ -83,6 +84,7 @@ export default function TerimaTab({ toast }: { toast: (m: string) => void }) {
           })}
         </div>
       )))}
+      <ChecklistPenerimaan suhu={cur} site={s} toast={toast} />
       {aktif.length > 0 && (
         <div className="hv-sticky">
           <button type="button" className="hv-wa" disabled={siap.length === 0} onClick={next}>Kirim berikutnya{siap.length ? ` (${siap.length})` : ""}</button>

@@ -1,12 +1,12 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { drawRowCollage, drawTfCollage } from "@/lib/canvas";
-import { buildSlides, daysInMonth, jmlText, laporanName, rekapName, rekapRows, rekapWindow, tglPanjang, type Laporan, type Rekap } from "@/lib/laporan";
+import { ACT, buildSlides, daysInMonth, jmlText, laporanName, rekapName, rekapRows, rekapWindow, tglPanjang, type Laporan, type Rekap } from "@/lib/laporan";
 import { clearLapImage, lapImage, loadLaporan, loadLapImages, loadRekap, onRollover, rolloverLaporan, saveLaporan, setLapImage, upsertRekap, useLapVersion, type LapSlot } from "@/lib/laporanStore";
 import { drawSlide, loadBg, prepare, renderPdf, renderPptx } from "@/lib/laporanRender";
 import { rekapXlsx } from "@/lib/rekapXlsx";
 import { usePhotoList } from "@/lib/photos";
-import { saveBlob } from "@/lib/share";
+import { saveBlob, saveFile, shareFile } from "@/lib/share";
 import { todayStr } from "@/lib/text";
 import type { HarianSub } from "./HarianTab";
 
@@ -31,7 +31,8 @@ function Thumb({ blob }: { blob?: Blob | null }) {
   return u ? <img data-zoom className="hv-lthumb" src={u} alt="" /> : <div className="hv-lthumb empty">Belum ada</div>;
 }
 
-function Slot({ slot, label, extra, form, toast }: { slot: LapSlot; label: string; extra?: { label: string; run: () => Promise<Blob | null | undefined> }; form?: () => void; toast: (m: string) => void }) {
+// title: judul kotak di slide (Daily Activity) yang bisa diganti; kosong = kotak judul dibiarkan kosong.
+function Slot({ slot, label, extra, form, toast, title }: { slot: LapSlot; label: string; extra?: { label: string; run: () => Promise<Blob | null | undefined> }; form?: () => void; toast: (m: string) => void; title?: { value: string; set: (v: string) => void; def: string } }) {
   const rec = lapImage(slot);
   const [busy, setBusy] = useState(false);
   const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -48,6 +49,13 @@ function Slot({ slot, label, extra, form, toast }: { slot: LapSlot; label: strin
   return (
     <div className="hv-lslot">
       <div className="hv-lh"><b>{label}</b>{rec && <small>tersimpan {new Date(rec.at).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</small>}</div>
+      {title && (
+        <div className="g1" style={{ marginTop: 0 }}>
+          <label htmlFor={"jd-" + slot}>Judul kotak di slide</label>
+          <input id={"jd-" + slot} value={title.value} maxLength={100} placeholder={title.def} onChange={(e) => title.set(e.target.value)} />
+          {title.value !== title.def && <button type="button" className="lnkb" onClick={() => title.set(title.def)}>Kembalikan ke bawaan</button>}
+        </div>
+      )}
       <Thumb blob={rec?.blob} />
       <div className="acts">
         <label className="hv-btn ghost">{busy ? "Memproses…" : rec ? "Ganti foto" : "Pilih foto"}<input className="hv-vh" type="file" accept="image/*" multiple disabled={busy} onChange={pick} /></label>
@@ -65,6 +73,7 @@ export default function LaporanTab({ toast, ns, go }: Props) {
   const [ready, setReady] = useState(false);
   const [allDays, setAllDays] = useState(false);
   const [busy, setBusy] = useState("");
+  const [out, setOut] = useState<File[]>([]);   // berkas yang terakhir dibuat: bisa dibuka/dibagikan langsung dari ketukan
   const lapVer = useLapVersion();
   const tf = usePhotoList(ns + "tfphotos");
 
@@ -121,18 +130,24 @@ export default function LaporanTab({ toast, ns, go }: Props) {
     setBusy(name);
     try { await fn(); } catch (e) { console.error("[laporan]", e); toast("Gagal membuat berkas: " + (e instanceof Error ? e.message : "coba lagi")); } finally { setBusy(""); }
   };
+  const keep = (f: File) => { setOut((o) => [f, ...o.filter((x) => x.name !== f.name)]); saveFile(f); toast(`${f.name.endsWith(".pdf") ? "PDF" : "PPTX"} diunduh. Kalau tidak terbuka, ketuk "Buka / bagikan" di bawah.`); };
   const pptx = () => guardBusy("PPTX", async () => {
-    const { pr, slides } = await make();
-    saveBlob(await renderPptx(slides, pr.urls), `${laporanName(L.date)}.pptx`); toast("PPTX diunduh");
+    const { pr, slides } = await make(), b = await renderPptx(slides, pr.urls);
+    keep(new File([b], `${laporanName(L.date)}.pptx`, { type: b.type }));
   });
   const pdf = () => guardBusy("PDF", async () => {
     const { pr, slides } = await make();
-    saveBlob(new Blob([new Uint8Array(await renderPdf(slides, pr.bmps))], { type: "application/pdf" }), `${laporanName(L.date)}.pdf`); toast("PDF diunduh");
+    keep(new File([new Uint8Array(await renderPdf(slides, pr.bmps))], `${laporanName(L.date)}.pdf`, { type: "application/pdf" }));
   });
   const xlsx = () => guardBusy("Excel", async () => {
     saveBlob(new Blob([new Uint8Array(await rekapXlsx(L.date, rekapRows(rekap, L.date)))], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${rekapName(L.date)}.xlsx`); toast("Excel diunduh");
   });
 
+  // Judul kotak Daily Activity: isian sendiri, bawaannya judul yang biasa dipakai.
+  const ttl = (key: string) => {
+    const def = ACT.find(([k]) => k === key)?.[1] ?? "";
+    return { value: L.judul?.[key] ?? def, def, set: (v: string) => setL((x) => ({ ...x, judul: { ...x.judul, [key]: v.slice(0, 100) } })) };
+  };
   const editRek = (date: string, p: Partial<{ jml: string; bahas: string; hasil: string }>) => setRekap(upsertRekap(date, p));
   const shown = allDays ? rekapRows(rekap, L.date) : rows3.slice(-7);
   const tfBlob = async () => {
@@ -196,10 +211,11 @@ export default function LaporanTab({ toast, ns, go }: Props) {
 
       <section aria-labelledby="hv-l4">
         <h2 id="hv-l4">Slide 4 · Daily Activity</h2>
-        <Slot slot="hyg" label="Hygiene (dari form Hygiene)" toast={toast} form={() => go("hyg")} />
-        <Slot slot="org-Breakfast" label="Organolpetik Breakfast" toast={toast} extra={{ label: "Ambil dari Test Food", run: tfBlob }} />
-        <Slot slot="org-Lunch" label="Organolpetik Lunch" toast={toast} extra={{ label: "Ambil dari Test Food", run: tfBlob }} />
-        <Slot slot="org-Dinner" label="Organolpetik Dinner" toast={toast} extra={{ label: "Ambil dari Test Food", run: tfBlob }} />
+        <p className="hint" style={{ marginTop: 0 }}>Judul dan foto tiap kotak bisa diganti untuk kegiatan lain. Hari berikutnya kembali ke judul bawaan.</p>
+        <Slot slot="hyg" label="Kotak 1 · Hygiene (dari form Hygiene)" toast={toast} form={() => go("hyg")} title={ttl("hyg")} />
+        <Slot slot="org-Breakfast" label="Kotak 2 · Organoleptik Breakfast" toast={toast} extra={{ label: "Ambil dari Test Food", run: tfBlob }} title={ttl("org-Breakfast")} />
+        <Slot slot="org-Lunch" label="Kotak 3 · Organoleptik Lunch" toast={toast} extra={{ label: "Ambil dari Test Food", run: tfBlob }} title={ttl("org-Lunch")} />
+        <Slot slot="org-Dinner" label="Kotak 4 · Organoleptik Dinner" toast={toast} extra={{ label: "Ambil dari Test Food", run: tfBlob }} title={ttl("org-Dinner")} />
         <label className="chk"><input type="checkbox" checked={L.kegiatan.on} onChange={(e) => up({ kegiatan: { ...L.kegiatan, on: e.target.checked } })} /> Ada kegiatan hari ini (tampil sebelum Kode Warna)</label>
         {L.kegiatan.on && (
           <>
@@ -207,7 +223,7 @@ export default function LaporanTab({ toast, ns, go }: Props) {
             <Slot slot="kegiatan" label="Dokumentasi kegiatan" toast={toast} />
           </>
         )}
-        <Slot slot="warna" label="Kode Warna Makanan Dinner" toast={toast} />
+        <Slot slot="warna" label={`Kotak ${L.kegiatan.on ? 6 : 5} · Kode Warna Makanan Dinner`} toast={toast} title={ttl("warna")} />
         <p className="hint">Tips: di tab Menu (Dinner) ada tombol “Simpan ke Laporan” pada kolase kode warna.</p>
         {!L.kegiatan.on && <p className="hint">Tanpa kegiatan, Kode Warna menempati kolom kedua dan kolom ketiga dikosongkan.</p>}
       </section>
@@ -252,6 +268,11 @@ export default function LaporanTab({ toast, ns, go }: Props) {
           <button type="button" className="hv-wa" disabled={!!busy} onClick={pptx}>{busy === "PPTX" ? "Membuat PPTX…" : "Unduh PPTX"}</button>
           <button type="button" className="hv-wa" disabled={!!busy} onClick={pdf}>{busy === "PDF" ? "Membuat PDF…" : "Unduh PDF"}</button>
         </div>
+        {out.length > 0 && (
+          <div className="acts" style={{ marginTop: 6 }}>
+            {out.map((f) => <button key={f.name} type="button" onClick={() => shareFile(f, toast)}>Buka / bagikan {f.name.endsWith(".pdf") ? "PDF" : "PPTX"}</button>)}
+          </div>
+        )}
       </div>
     </>
   );

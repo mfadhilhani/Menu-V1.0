@@ -1,7 +1,7 @@
 "use client";
 // Penyaji slide Laporan Harian: canvas (pratinjau dan PDF) dan PPTX. Keduanya membaca deskripsi slide yang sama (lib/laporan).
 import type { Box, Dims, Slide } from "./laporan";
-import { SLIDE_H, SLIDE_W } from "./laporan";
+import { gridOf, SLIDE_H, SLIDE_W } from "./laporan";
 import { makePdf } from "./pdf";
 
 type Bmp = ImageBitmap | HTMLImageElement | HTMLCanvasElement;
@@ -80,6 +80,11 @@ export async function renderPdf(slides: Slide[], imgs: Record<string, Bmp>): Pro
   return makePdf(pages, 960, 540);
 }
 
+// Karakter yang tidak sah di XML (karakter kontrol dari teks tempelan WhatsApp, emoji terpotong) membuat PowerPoint
+// menolak membuka berkas ("perlu diperbaiki" / tidak bisa dibuka), jadi dibuang dulu.
+export const xmlSafe = (s: string) =>
+  s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "");
+
 export async function renderPptx(slides: Slide[], urls: Record<string, string>): Promise<Blob> {
   const PptxGenJS = (await import("pptxgenjs")).default;
   const p = new PptxGenJS();
@@ -87,6 +92,8 @@ export async function renderPptx(slides: Slide[], urls: Record<string, string>):
   p.layout = "DPS";
   p.title = "Safety Daily Report DPS";
   const inch = (v: number) => v / 72, raw = (u: string) => u.replace(/^data:/, "");
+  const align = (e: Box) => (e.align === "c" ? "center" : e.align === "r" ? "right" : "left") as "center" | "right" | "left";
+  const valign = (e: Box) => (e.valign === "t" ? "top" : e.valign === "b" ? "bottom" : "middle") as "top" | "bottom" | "middle";
   const bgs = new Map<string, string>();
   for (const s of slides) {
     const sl = p.addSlide();
@@ -101,18 +108,46 @@ export async function renderPptx(slides: Slide[], urls: Record<string, string>):
     }
     sl.background = { color: "FFFFFF" };
     sl.addImage({ data: bg, x: 0, y: 0, w: SLIDE_W / 72, h: SLIDE_H / 72 });
+    const done = new Set<string>();
     for (const e of s.els) {
       if (e.t === "img") { const u = urls[e.key]; if (u) sl.addImage({ data: raw(u), x: inch(e.x), y: inch(e.y), w: inch(e.w), h: inch(e.h) }); continue; }
+      // Sel tabel: seluruh tabel ditulis sekali sebagai tabel PowerPoint asli (bisa diketik dan diubah ukurannya).
+      if (e.tb) {
+        if (done.has(e.tb)) continue;
+        done.add(e.tb);
+        const g = gridOf(s.els.filter((x): x is Box => x.t === "box" && x.tb === e.tb));
+        const rows = g.rowH.map(() => [] as { text: string; options: Record<string, unknown> }[]);
+        const covered = new Set<string>();
+        for (const c of [...g.cells].sort((a, b) => a.r - b.r || a.c - b.c)) {
+          for (let i = 0; i < c.rs; i++) for (let j = 0; j < c.cs; j++) if (i || j) covered.add(`${c.r + i},${c.c + j}`);
+        }
+        const byPos = new Map(g.cells.map((c) => [`${c.r},${c.c}`, c]));
+        g.rowH.forEach((_, r) => g.colW.forEach((__, c) => {
+          if (covered.has(`${r},${c}`)) return;
+          const cell = byPos.get(`${r},${c}`), b = cell?.box, m = b?.pad ?? 7;
+          rows[r].push({
+            text: xmlSafe(b?.text ?? ""),
+            options: b ? {
+              fontFace: b.font ?? "Arial", fontSize: b.size ?? 14, bold: !!b.bold, color: b.color ?? "000000", align: align(b), valign: valign(b),
+              fill: b.fill ? { color: b.fill } : undefined, border: { type: b.line ? "solid" : "none", color: "000000", pt: 1 },
+              margin: m >= 1 ? [m, m, m, m] : 0, colspan: cell!.cs > 1 ? cell!.cs : undefined, rowspan: cell!.rs > 1 ? cell!.rs : undefined,
+            } : { border: { type: "none" } },
+          });
+        }));
+        sl.addTable(rows as never, { x: inch(g.x), y: inch(g.y), colW: g.colW.map(inch), rowH: g.rowH.map(inch), autoPage: false });
+        continue;
+      }
       const pos = { x: inch(e.x), y: inch(e.y), w: inch(e.w), h: inch(e.h) };
       const line = e.line ? { color: "000000", width: 1 } : undefined, fill = e.fill ? { color: e.fill } : undefined;
       if (e.text) {
-        sl.addText(e.text, {
+        sl.addText(xmlSafe(e.text), {
           ...pos, shape: p.ShapeType.rect, fontFace: e.font ?? "Arial", fontSize: e.size ?? 14, bold: !!e.bold, color: e.color ?? "000000",
-          align: e.align === "c" ? "center" : e.align === "r" ? "right" : "left", valign: e.valign === "t" ? "top" : e.valign === "b" ? "bottom" : "middle",
-          margin: e.pad ?? 7, fill, line: line ?? { type: "none" }, fit: "none",
+          align: align(e), valign: valign(e), margin: e.pad ?? 7, fill, line: line ?? { type: "none" }, fit: "none",
         });
       } else if (fill || line) sl.addShape(p.ShapeType.rect, { ...pos, fill: fill ?? { type: "none" }, line: line ?? { type: "none" } });
     }
   }
-  return (await p.write({ outputType: "blob" })) as Blob;
+  // pptxgenjs memberi tipe "application/zip": HP lalu menyimpan/membukanya sebagai arsip ZIP, bukan PowerPoint.
+  return new Blob([(await p.write({ outputType: "blob" })) as Blob], { type: PPTX_TYPE });
 }
+export const PPTX_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.presentation";

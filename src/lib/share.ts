@@ -7,6 +7,15 @@ export function saveBlob(b: Blob, name: string) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
+export const saveFile = (f: File) => saveBlob(f, f.name);
+// Buka berkas lewat menu bagikan HP (Simpan ke File, PowerPoint, WPS, Drive, WhatsApp). Tanpa menu bagikan: diunduh.
+export async function shareFile(f: File, toast: (m: string) => void) {
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); return; }
+  } catch (e) { if ((e as Error).name === "AbortError") return; }
+  saveFile(f);
+  toast("Berkas diunduh. Buka dari folder Unduhan.");
+}
 export async function copyText(t: string) {
   try { await navigator.clipboard.writeText(t); return true; } catch { return false; }
 }

@@ -18,12 +18,14 @@ export type Laporan = {
   kegiatan: { on: boolean; judul: string };
   area: string; lokasi: string; observer: string; pengawas: string;
   jenis: "negatif" | "positif"; temuan: string; tindakan: string; status: "Close" | "Open";
+  judul: Record<string, string>;           // judul kotak Daily Activity (slide 4) per gambar; bawaan = ACT
 };
 export const defaultLaporan = (today: string): Laporan => ({
   date: today, shift: "Pagi", malam: false, safe: { day: "577", hours: "17920", lti: "Never" },
   kegiatan: { on: false, judul: "Minggu bersih (operasi semut) site BCP" },
   area: "BCP – Monitoring Area Camp Pelangi", lokasi: "BCP Camp Pelangi", observer: "Fadhil", pengawas: "",
   jenis: "negatif", temuan: "", tindakan: "", status: "Close",
+  judul: Object.fromEntries(ACT),
 });
 // Isian laporan hari baru: kembali ke isian bawaan (permintaan pengguna: semua default tiap ganti hari).
 export const dailyLaporan = (_prev: Laporan, today: string): Laporan => defaultLaporan(today);
@@ -40,6 +42,7 @@ export function sanitizeLaporan(raw: unknown, today: string): Laporan {
     kegiatan: { on: keg.on === true, judul: s(keg.judul, d.kegiatan.judul, 100) },
     area: s(x.area, d.area, 100), lokasi: s(x.lokasi, d.lokasi, 100), observer: s(x.observer, d.observer, 60), pengawas: s(x.pengawas, d.pengawas, 60),
     jenis: x.jenis === "positif" ? "positif" : "negatif", temuan: s(x.temuan, "", 400), tindakan: s(x.tindakan, "", 400), status: x.status === "Open" ? "Open" : "Close",
+    judul: Object.fromEntries(ACT.map(([k, def]) => [k, s((x.judul as Record<string, unknown> | undefined)?.[k], def, 100)])),
   };
 }
 
@@ -85,6 +88,7 @@ export function sanitizeRekap(raw: unknown): Rekap {
 export type Box = {
   t: "box"; x: number; y: number; w: number; h: number; fill?: string; line?: boolean;
   text?: string; size?: number; bold?: boolean; color?: string; align?: "l" | "c" | "r"; valign?: "t" | "m" | "b"; font?: "Arial" | "Calibri"; pad?: number;
+  tb?: string;   // kotak dengan tb yang sama = sel satu tabel: di PPTX jadi tabel asli (mudah diedit), di PDF tetap kotak
 };
 export type Pic = { t: "img"; key: string; x: number; y: number; w: number; h: number };
 export type El = Box | Pic;
@@ -93,7 +97,29 @@ export type Dim = { w: number; h: number };
 export type Dims = Record<string, Dim | undefined>;   // ukuran asli gambar tiap kunci (kunci tanpa gambar = tidak ada)
 
 export const IMG = { dok: "dok", hadir: "hadir", dokMalam: "dok-malam", hadirMalam: "hadir-malam", hyg: "hyg", orgBreakfast: "org-Breakfast", orgLunch: "org-Lunch", orgDinner: "org-Dinner", kegiatan: "kegiatan", warna: "warna", before: "before", after: "after" } as const;
+// Kotak Daily Activity: gambar dan judul bawaannya (judul bisa diganti di tab Laporan; kegiatan memakai nama kegiatannya).
+export const ACT: [string, string][] = [
+  [IMG.hyg, "Daily personal hygiene inspection"], [IMG.orgBreakfast, "Organolpetik Breakfest"], [IMG.orgLunch, "Organolpetik Lunch"],
+  [IMG.orgDinner, "Organolpetik Dinner"], [IMG.warna, "Kode Warna Makanan Dinner"],
+];
 export const BG = ["cover.jpg", "bg-2.png", "bg-3.png", "bg-4.png", "bg-5.png", "bg-6.png"];
+
+// Kotak-kotak satu tabel (tb sama) -> kisi tabel: lebar kolom, tinggi baris, dan letak tiap kotak (baris, kolom, rentang).
+// Garis kisi diambil dari semua tepi kotak, jadi kotak yang melebar ke dua kolom (mis. "HARI KERJA AMAN") jadi sel gabungan.
+export type Grid = { x: number; y: number; colW: number[]; rowH: number[]; cells: { r: number; c: number; rs: number; cs: number; box: Box }[] };
+export function gridOf(boxes: Box[]): Grid {
+  const key = (v: number) => Math.round(v * 100) / 100;
+  const edges = (a: number[]) => [...new Set(a.map(key))].sort((p, q) => p - q);
+  const xs = edges(boxes.flatMap((b) => [b.x, b.x + b.w])), ys = edges(boxes.flatMap((b) => [b.y, b.y + b.h]));
+  const at = (e: number[], v: number) => e.indexOf(key(v));
+  return {
+    x: xs[0], y: ys[0], colW: xs.slice(1).map((v, i) => v - xs[i]), rowH: ys.slice(1).map((v, i) => v - ys[i]),
+    cells: boxes.map((box) => {
+      const r = at(ys, box.y), c = at(xs, box.x);
+      return { r, c, rs: at(ys, box.y + box.h) - r, cs: at(xs, box.x + box.w) - c, box };
+    }),
+  };
+}
 
 // Gambar dimuat utuh (tanpa terpotong) dan ditaruh di tengah kotak.
 export function fit(d: Dim, x: number, y: number, w: number, h: number): { x: number; y: number; w: number; h: number } {
@@ -127,21 +153,21 @@ export function buildSlides(L: Laporan, rows: RekapRow[], dims: Dims): Slide[] {
   const hy = 222, hh = 30, n = Math.max(rows.length, 1), rh = Math.min(30, (770 - hy - hh) / n), fs = Math.max(8, Math.min(13, rh * 0.45));
   const head = ["Tanggal", "Jumlah Peserta", "Pembahasan", "Hasil"];
   let cx = X;
-  head.forEach((t, i) => { s3.push({ t: "box", x: cx, y: hy, w: cw[i], h: hh, fill: "8EA9DB", line: true, text: t, size: 13, bold: true, align: "c", valign: "m", font: "Calibri" }); cx += cw[i]; });
+  head.forEach((t, i) => { s3.push({ t: "box", x: cx, y: hy, w: cw[i], h: hh, fill: "8EA9DB", line: true, text: t, size: 13, bold: true, align: "c", valign: "m", font: "Calibri", tb: "rekap" }); cx += cw[i]; });
   rows.forEach((r, ri) => {
     const y = hy + hh + ri * rh, cells = [tglPanjang(r.date), jmlText(r.jml), r.bahas, r.hasil];
     cx = X;
     cells.forEach((t, i) => {
-      s3.push({ t: "box", x: cx, y, w: cw[i], h: rh, line: true, fill: i === 3 ? (t ? "70AD47" : r.date > L.date ? "548235" : undefined) : undefined, text: t, size: fs, bold: true, align: "c", valign: "m", font: "Calibri", pad: 4 });
+      s3.push({ t: "box", x: cx, y, w: cw[i], h: rh, line: true, fill: i === 3 ? (t ? "70AD47" : r.date > L.date ? "548235" : undefined) : undefined, text: t, size: fs, bold: true, align: "c", valign: "m", font: "Calibri", pad: 4, tb: "rekap" });
       cx += cw[i];
     });
   });
   const sx = 1043, sy = 563.4, c1 = 212, c2 = 156.6;
-  s3.push({ t: "box", x: sx, y: sy, w: c1 + c2, h: 67.1, fill: "92D050", line: true, text: "HARI KERJA AMAN TANPA LTI", size: 18, bold: true, align: "c", valign: "m", font: "Calibri" });
+  s3.push({ t: "box", x: sx, y: sy, w: c1 + c2, h: 67.1, fill: "92D050", line: true, text: "HARI KERJA AMAN TANPA LTI", size: 18, bold: true, align: "c", valign: "m", font: "Calibri", tb: "safe" });
   [["SAFE DAY", L.safe.day, 14], ["SAFE HOURS", L.safe.hours, 14], ["LAST LTI", L.safe.lti, 16]].forEach(([a, b, sz], i) => {
     const y = sy + 67.1 + i * 47.9;
-    s3.push({ t: "box", x: sx, y, w: c1, h: 47.9, fill: "DDEBF7", line: true, text: String(a), size: 16, bold: true, align: "c", valign: "m", font: "Calibri" });
-    s3.push({ t: "box", x: sx + c1, y, w: c2, h: 47.9, fill: "DDEBF7", line: true, text: String(b), size: Number(sz), bold: true, align: "c", valign: "m", font: "Calibri" });
+    s3.push({ t: "box", x: sx, y, w: c1, h: 47.9, fill: "DDEBF7", line: true, text: String(a), size: 16, bold: true, align: "c", valign: "m", font: "Calibri", tb: "safe" });
+    s3.push({ t: "box", x: sx + c1, y, w: c2, h: 47.9, fill: "DDEBF7", line: true, text: String(b), size: Number(sz), bold: true, align: "c", valign: "m", font: "Calibri", tb: "safe" });
   });
   out.push({ bg: BG[2], els: s3 });
 
@@ -150,10 +176,11 @@ export function buildSlides(L: Laporan, rows: RekapRow[], dims: Dims): Slide[] {
   const gx = 119.3, gy = 97.1, gw = [401.6, 413.2, 343], gh = [254.2, 82.5, 246.8, 79.6];
   const colX = (c: number) => gx + gw.slice(0, c).reduce((a, b) => a + b, 0), rowY = (r: number) => gy + gh.slice(0, r).reduce((a, b) => a + b, 0);
   type Cell = { key?: string; label?: string };
-  const top: Cell[] = [{ key: IMG.hyg, label: "Daily personal hygiene inspection" }, { key: IMG.orgBreakfast, label: "Organolpetik Breakfest" }, { key: IMG.orgLunch, label: "Organolpetik Lunch" }];
+  const lab = (key: string): Cell => ({ key, label: L.judul?.[key] ?? ACT.find(([k]) => k === key)?.[1] });
+  const top: Cell[] = [lab(IMG.hyg), lab(IMG.orgBreakfast), lab(IMG.orgLunch)];
   const bot: Cell[] = L.kegiatan.on
-    ? [{ key: IMG.orgDinner, label: "Organolpetik Dinner" }, { key: IMG.kegiatan, label: L.kegiatan.judul }, { key: IMG.warna, label: "Kode Warna Makanan Dinner" }]
-    : [{ key: IMG.orgDinner, label: "Organolpetik Dinner" }, { key: IMG.warna, label: "Kode Warna Makanan Dinner" }, {}];
+    ? [lab(IMG.orgDinner), { key: IMG.kegiatan, label: L.kegiatan.judul }, lab(IMG.warna)]
+    : [lab(IMG.orgDinner), lab(IMG.warna), {}];
   [top, bot].forEach((cells, ri) => cells.forEach((c, ci) => {
     const x = colX(ci), iy = rowY(ri * 2), ly = rowY(ri * 2 + 1);
     s4.push({ t: "box", x, y: iy, w: gw[ci], h: gh[ri * 2], line: true });
@@ -185,9 +212,9 @@ export function buildSlides(L: Laporan, rows: RekapRow[], dims: Dims): Slide[] {
     const hd = ["No", "Temuan Negatif", "Action/Tindakan Perbaikan", "Status"], hr = 50, dr = 112.5;
     let x = ox;
     cols.forEach((w, i) => {
-      s5.push({ t: "box", x, y: ty, w, h: hr, line: true, fill: "FFFFFF", text: hd[i], size: 14, bold: true, align: "c", valign: "m", font: "Arial", pad: 4 });
+      s5.push({ t: "box", x, y: ty, w, h: hr, line: true, fill: "FFFFFF", text: hd[i], size: 14, bold: true, align: "c", valign: "m", font: "Arial", pad: 4, tb: "temuan" });
       const body = [L.temuan || L.tindakan ? "1" : "", L.temuan, L.tindakan, ""][i];
-      s5.push({ t: "box", x, y: ty + hr, w, h: dr, line: true, fill: "FFFFFF", text: body, size: 14, bold: i === 0, align: i === 0 ? "r" : i === 3 ? "c" : "l", valign: "m", font: "Arial", pad: 6 });
+      s5.push({ t: "box", x, y: ty + hr, w, h: dr, line: true, fill: "FFFFFF", text: body, size: 14, bold: i === 0, align: i === 0 ? "r" : i === 3 ? "c" : "l", valign: "m", font: "Arial", pad: 6, tb: "temuan" });
       x += w;
     });
     if (L.temuan || L.tindakan) {
