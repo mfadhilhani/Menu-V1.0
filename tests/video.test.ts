@@ -13,6 +13,8 @@ test("ffmpegArgs: satu input per gambar, crossfade di antaranya, durasi n*sec+fa
   assert.ok(!/\bfade=t=/.test(fc)); // filter fade lama mengolah setiap frame (lambat)
   assert.equal(a[a.lastIndexOf("-t") + 1], (3 * 5 + VIDEO.FADE).toFixed(3));
   assert.ok(a.includes("+faststart"));
+  // frame peralihan (masuk 0-12, antar kartu 125-139 dan 250-264, keluar 378-389 pada 25 fps) dikodekan lebih kasar
+  assert.equal(a[a.indexOf("-x264-params") + 1], "zones=0,12,q=32/125,139,q=32/250,264,q=32/378,389,q=32");
 });
 
 const hasFfmpeg = spawnSync(process.env.FFMPEG_PATH || "ffmpeg", ["-version"]).status === 0;

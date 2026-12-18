@@ -68,11 +68,12 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
         if (poster.current) r.poster = await blobOf(poster.current, "image/jpeg", 0.9);
         if (kolase.current && hk) r.kolase = await blobOf(kolase.current, "image/jpeg", 0.9);
         if (!dead) ready.current = r;
-        // Siapkan video di latar setelah isian tenang 4 detik (hanya saat halaman sedang dilihat).
-        if (!dead && hk) pre = setTimeout(() => { if (document.visibilityState === "visible") startVideo(); }, 4000);
+        // Siapkan video di latar setelah isian tenang 1,5 detik (hanya saat halaman sedang dilihat).
+        if (!dead && hk) pre = setTimeout(() => { if (document.visibilityState === "visible") startVideo(); }, 1500);
       } catch (e) { console.error("[poster]", e); }
     }, 150);
-    return () => { dead = true; clearTimeout(t); clearTimeout(pre); };
+    // Isian berubah: kiriman video lama dihentikan supaya tidak berebut sinyal dengan kiriman baru.
+    return () => { dead = true; clearTimeout(t); clearTimeout(pre); job.current?.ac.abort(); job.current = null; };
   }, [meal, slots, photos.map, brand, ns, tpl, tplK]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- simpanan foto per nama menu ----------
@@ -118,8 +119,8 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
   // Video TV: kartu tiap menu digambar di HP, MP4 disusun di server (hasil sama di iPhone dan Android).
   // Supaya tombol langsung memberi hasil, video sudah mulai dibuat diam-diam beberapa detik setelah isian/foto berhenti
   // berubah (job.gen = versi isian saat dibuat). Tombol tinggal memakai hasil itu, atau menunggu sisanya.
-  const gen = useRef(0), job = useRef<{ gen: number; p: Promise<File> } | null>(null);
-  const buildVideo = async (views: SlotView[], meta: { jenis: string; site: string }, name: string): Promise<File> => {
+  const gen = useRef(0), job = useRef<{ gen: number; p: Promise<File>; ac: AbortController } | null>(null);
+  const buildVideo = async (views: SlotView[], meta: { jenis: string; site: string }, name: string, signal: AbortSignal): Promise<File> => {
     const frames = await tvFrames(views, meta, brand);
     if (!frames.length) throw new Error("Isi nama atau foto minimal satu menu");
     let blobs: Blob[] = [];
@@ -130,7 +131,7 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
     const fd = new FormData();
     fd.append("sec", "5");
     blobs.forEach((b, i) => fd.append("frames", b, `kartu-${i + 1}.jpg`));
-    const r = await fetch("/api/video", { method: "POST", body: fd });
+    const r = await fetch("/api/video", { method: "POST", body: fd, signal });
     if (!r.ok) {
       const j = (await r.json().catch(() => ({}))) as { error?: string };
       throw new Error(r.status === 401 ? "Sesi login habis. Muat ulang halaman lalu masuk lagi." : r.status === 413 ? "Kiriman terlalu besar. Coba dengan foto lebih sedikit." : j.error || `Server menjawab ${r.status}`);
@@ -140,9 +141,10 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
   const startVideo = () => {
     const g = gen.current;
     if (job.current?.gen !== g) {
-      const p = buildVideo(mkViews(), { jenis: s.jn, site: siteName(s) }, `video-menu-${meal.toLowerCase()}-${s.dt}.mp4`);
+      const ac = new AbortController();
+      const p = buildVideo(mkViews(), { jenis: s.jn, site: siteName(s) }, `video-menu-${meal.toLowerCase()}-${s.dt}.mp4`, ac.signal);
       p.catch(() => {});                           // hasil latar yang gagal dicoba lagi saat tombol diketuk
-      job.current = { gen: g, p };
+      job.current = { gen: g, p, ac };
     }
     return job.current;
   };
@@ -159,6 +161,7 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
       setVid((v) => { if (v) URL.revokeObjectURL(v.url); return { file, url: URL.createObjectURL(file) }; });
       toast("Video siap. Putar dulu untuk cek, lalu simpan.");
     } catch (e) {
+      if (j.gen !== gen.current) return;           // isian berubah selama menunggu (kiriman lama dihentikan): bukan kegagalan
       job.current = null;
       toast("Video gagal: " + (e instanceof Error ? e.message : "coba lagi"));
     } finally {

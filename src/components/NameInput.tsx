@@ -65,7 +65,9 @@ export default function NameInput({ value, onChange, onFood, placeholder = "Nama
       {sugg.length > 0 && (
         <div className="sug">
           {sugg.map((f) => (
-            <button type="button" key={f.key} onPointerDown={(e) => { e.preventDefault(); pick(f); }}>
+            // Dipilih saat click (bukan pointerdown): kalau daftar hilang saat jari masih menempel, klik susulannya
+            // jatuh ke tombol nilai di bawah daftar (nilai 2 terpilih sendiri). mousedown dicegah supaya kolom tetap fokus.
+            <button type="button" key={f.key} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(f)}>
               <b>{f.nama}</b><span>{f.kkal != null ? `${fmt(f.kkal)} kkal` : ""}</span>
             </button>
           ))}

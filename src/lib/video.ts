@@ -1,7 +1,8 @@
 // Pembuatan MP4 di server (ffmpeg). Hanya diimpor dari route API, tidak pernah dari browser.
 // Hasil: H.264 High@4.0, yuv420p, 1920x1080, 25 fps (standar TV PAL di Indonesia), AAC senyap,
 // moov di depan (faststart). Format ini diputar oleh TV, iPhone/Android, dan WhatsApp.
-// Diukur dengan 8 gambar 1080p di 1 core (setara fungsi Vercel Hobby): ~15 detik, ~1,2 MB.
+// Diukur dengan 8 gambar 1080p di 1 core (setara fungsi Vercel Hobby): ~12-14 detik; ~1,2 MB untuk kartu
+// sederhana, ~3,6 MB untuk kartu penuh foto rinci.
 // (ultrafast hanya ~3 detik lebih cepat tapi ~6 MB, melewati batas jawaban Vercel 4,5 MB.)
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -47,11 +48,16 @@ export function ffmpegArgs(files: string[], sec: number, out: string) {
     last = o;
   }
   parts.push(`[${last}][w1]xfade=transition=fade:duration=${EDGE}:offset=${(total - EDGE).toFixed(3)}[vout]`);
+  // Frame peralihan (dicampur, tiap frame berubah) dikodekan lebih kasar (QP 32): hanya sekejap jadi tidak terlihat,
+  // tapi berkas ~25% lebih kecil (unduh lebih cepat dan jauh dari batas 4,5 MB). Kartu yang diam tetap crf 22.
+  const fr = (t: number) => Math.round(t * FPS);
+  const zones = [[0, fr(EDGE) - 1], ...Array.from({ length: n - 1 }, (_, k) => [fr((k + 1) * sec), fr((k + 1) * sec + FADE) - 1]), [fr(total - EDGE), fr(total) - 1]];
   args.push(
     "-filter_complex", parts.join(";"),
     "-map", "[vout]", "-map", `${n}:a`,
     "-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage", "-crf", "22",
     "-profile:v", "high", "-level", "4.0", "-pix_fmt", "yuv420p", "-r", String(FPS), "-g", String(FPS * 10), "-bf", "0",
+    "-x264-params", "zones=" + zones.map(([a, b]) => `${a},${b},q=32`).join("/"),
     "-c:a", "aac", "-b:a", "64k",
     "-t", total.toFixed(3), "-movflags", "+faststart", out,
   );

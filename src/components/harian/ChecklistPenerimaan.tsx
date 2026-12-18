@@ -8,7 +8,7 @@ import { todayStr } from "@/lib/text";
 import { ttdDel, ttdFromXlsx, ttdGet, ttdSet } from "@/lib/ttd";
 
 // Checklist Inspeksi Penerimaan (form HSE-FSA-SFM-014) untuk jenis suhu yang dipilih di tab Terima, diunduh sebagai PDF.
-// Isian disimpan di perangkat ini; jawaban dikosongkan tiap hari baru, nama inspector dan penanda tangan tetap.
+// Isian disimpan di perangkat ini. Awalnya berisi isian file contoh; hari baru membawa isian terakhir (PO/DO dan jam tiba dikosongkan).
 const KEY = "tfm2_ckl";
 const load = (site: string) => { try { return sanitizeCkl(JSON.parse(localStorage.getItem(KEY) || "null"), todayStr(), site); } catch { return sanitizeCkl(null, todayStr(), site); } };
 
@@ -51,8 +51,15 @@ export default function ChecklistPenerimaan({ suhu, site, toast }: { suhu: Suhu;
 
   const f = st.fill[suhu], def = CKL[suhu], pg = progress(f);
   const up = (p: Partial<CklState>) => { setPdf(null); setSt((x) => ({ ...x, ...p })); };
-  // p boleh fungsi dari isian terkini, supaya ketukan beruntun tidak saling menimpa
-  const upF = (p: Partial<CklFill> | ((c: CklFill) => Partial<CklFill>)) => { setPdf(null); setSt((x) => ({ ...x, fill: { ...x.fill, [suhu]: { ...x.fill[suhu], ...(typeof p === "function" ? p(x.fill[suhu]) : p) } } })); };
+  // p boleh fungsi dari isian terkini, supaya ketukan beruntun tidak saling menimpa.
+  // Jam tiba yang masih kosong terisi jam sekarang begitu surat mulai diisi (kecuali yang diubah memang jam tibanya).
+  const upF = (p: Partial<CklFill> | ((c: CklFill) => Partial<CklFill>)) => {
+    setPdf(null);
+    setSt((x) => {
+      const c = x.fill[suhu], ch = typeof p === "function" ? p(c) : p;
+      return { ...x, fill: { ...x.fill, [suhu]: { ...c, ...(c.tiba || "tiba" in ch ? {} : { tiba: nowHM() }), ...ch } } };
+    });
+  };
   const setVeh = (i: number, p: Partial<Ans>) => upF((c) => ({ veh: c.veh.map((a, k) => (k === i ? { ...a, ...p } : a)) }));
   const setSec = (s: number) => (i: number, p: Partial<Ans>) => upF((c) => ({ sec: c.sec.map((g, k) => (k === s ? g.map((a, j) => (j === i ? { ...a, ...p } : a)) : g)) }));
   const allY = (a: Ans[]) => a.map((x) => (x.v ? x : { ...x, v: "Y" as const }));
@@ -67,7 +74,10 @@ export default function ChecklistPenerimaan({ suhu, site, toast }: { suhu: Suhu;
     setBusy(true);
     try {
       const bmps = await Promise.all(blobs.current.map(async (b) => (b ? createImageBitmap(b).catch(() => null) : null)));
-      const file = new File([new Uint8Array(await checklistPdf(st, suhu, bmps))], `${cklName(suhu, st.date)}.pdf`, { type: "application/pdf" });
+      // Isian contoh dipakai apa adanya (belum ada yang diubah): jam tiba = sekarang.
+      const tiba = f.tiba || nowHM(), s = { ...st, fill: { ...st.fill, [suhu]: { ...f, tiba } } };
+      if (!f.tiba) setSt((x) => (x.fill[suhu].tiba ? x : { ...x, fill: { ...x.fill, [suhu]: { ...x.fill[suhu], tiba } } }));
+      const file = new File([new Uint8Array(await checklistPdf(s, suhu, bmps))], `${cklName(suhu, s.date)}.pdf`, { type: "application/pdf" });
       bmps.forEach((b) => b?.close());
       setPdf(file); saveFile(file);
       toast("PDF diunduh. Kalau tidak terbuka, ketuk \"Buka / bagikan PDF\".");

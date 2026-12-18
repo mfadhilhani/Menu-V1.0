@@ -162,11 +162,25 @@ export type CklState = {
   ttd: Signer[];
 };
 export const SIGN_ROLES = ["Inspeksi oleh,", "Disetujui oleh,", "Diketahui oleh,"];
-const blankAns = (n: number): Ans[] => Array.from({ length: n }, () => ({ v: "", r: "" }));
-export const blankFill = (t: Suhu): CklFill => ({ supplier: "", truck: "", po: "", tiba: "", veh: blankAns(CKL[t].vehicle.length), sec: CKL[t].sections.map((s) => blankAns(s.items.length)) });
+// Jawaban dari kode per butir ("Y", "N", lainnya = kosong) dan catatan per nomor urut butir (mulai 0).
+const ansOf = (code: string, n: number, notes: Record<number, string> = {}): Ans[] =>
+  Array.from({ length: n }, (_, i) => ({ v: code[i] === "Y" ? "Y" : code[i] === "N" ? "N" : "", r: notes[i] ?? "" }));
+const fillOf = (t: Suhu, supplier: string, truck: string, veh: string, vehNote: Record<number, string>, secs: [string, Record<number, string>?][]): CklFill => ({
+  supplier, truck, po: "", tiba: "", veh: ansOf(veh, CKL[t].vehicle.length, vehNote),
+  sec: CKL[t].sections.map((s, i) => ansOf(secs[i]?.[0] ?? "", s.items.length, secs[i]?.[1])),
+});
+// Isian bawaan = isi file contoh Excel DPS (jawaban, catatan, supplier). Bagian yang kosong di contoh tetap kosong.
+// Jam tiba tidak dibawa: terisi otomatis saat surat mulai diisi.
+const PU = "Menggunakan Pick Up";
+export const sampleFill = (t: Suhu): CklFill =>
+  t === "Frozen" ? fillOf(t, "Ciomas", "", "NYYYYYYYYY", {}, [["YYYYYYYYYYYY"]])
+  : t === "Chilled" ? fillOf(t, "Sekurau", "W 8842 D0", "YNNNNYNNN", { 0: PU, 1: PU, 2: PU, 6: PU, 8: PU },
+    [[""], ["YNYYYNYNYYN", { 1: PU, 5: "Menggunakan kresek berwarna", 7: "Dilapisi dengan plastik berwarna" }]])
+  : fillOf(t, "", "", "YYY", {}, [["YYYYYYYYYYYY"], ["YYYYYYY"]]);
+const untouched = (f: CklFill) => !f.supplier && !f.truck && !f.po && [...f.veh, ...f.sec.flat()].every((a) => !a.v && !a.r);
 export const defaultCkl = (today: string, lokasi = "BCP"): CklState => ({
-  day: today, date: today, lokasi, inspector: "",
-  fill: { Frozen: blankFill("Frozen"), Chilled: blankFill("Chilled"), Dry: blankFill("Dry") },
+  day: today, date: today, lokasi, inspector: "Muhammad Fadhil Hani",
+  fill: { Frozen: sampleFill("Frozen"), Chilled: sampleFill("Chilled"), Dry: sampleFill("Dry") },
   ttd: [{ role: SIGN_ROLES[0], jab: "Storeman", nama: "" }, { role: SIGN_ROLES[1], jab: "HSE-Nutritionist", nama: "" }, { role: SIGN_ROLES[2], jab: "PM-PJO", nama: "" }],
 });
 
@@ -178,24 +192,26 @@ const ans = (raw: unknown, n: number): Ans[] => {
     return { v: x.v === "Y" || x.v === "N" || x.v === "N/A" ? x.v : "", r: str(x.r, 120) };
   });
 };
-// Isian tersimpan -> isian sah. Hari baru: jawaban dikosongkan, nama inspector dan penanda tangan tetap.
+// Isian tersimpan -> isian sah. Isian yang belum pernah diubah memakai isian contoh.
+// Hari baru: isian terakhir dibawa (jawaban, catatan, supplier), tetapi tanggal jadi hari ini, PO/DO dan jam tiba dikosongkan.
 export function sanitizeCkl(raw: unknown, today: string, lokasi = "BCP"): CklState {
   const d = defaultCkl(today, lokasi);
   if (!raw || typeof raw !== "object") return d;
-  const x = raw as Record<string, unknown>;
+  const x = raw as Record<string, unknown>, fresh = x.day !== today;
   const ttd = Array.isArray(x.ttd) ? x.ttd : [];
-  const keep = { inspector: str(x.inspector, 60), ttd: d.ttd.map((s, i) => { const o = (ttd[i] ?? {}) as Record<string, unknown>; return { role: s.role, jab: str(o.jab, 40, s.jab), nama: str(o.nama, 60) }; }) };
-  if (x.day !== today) return { ...d, ...keep, lokasi: str(x.lokasi, 40, lokasi) || lokasi };
   const fill = (x.fill ?? {}) as Record<string, unknown>;
   const f = (t: Suhu): CklFill => {
     const o = (fill[t] ?? {}) as Record<string, unknown>, secs = Array.isArray(o.sec) ? o.sec : [];
-    return {
-      supplier: str(o.supplier, 60), truck: str(o.truck, 30), po: str(o.po, 40), tiba: str(o.tiba, 20),
+    const r: CklFill = {
+      supplier: str(o.supplier, 60), truck: str(o.truck, 30), po: fresh ? "" : str(o.po, 40), tiba: fresh ? "" : str(o.tiba, 20),
       veh: ans(o.veh, CKL[t].vehicle.length), sec: CKL[t].sections.map((s, i) => ans(secs[i], s.items.length)),
     };
+    return untouched(r) ? { ...d.fill[t], tiba: r.tiba } : r;
   };
   return {
-    ...d, ...keep, date: typeof x.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.date) ? x.date : today, lokasi: str(x.lokasi, 40, lokasi),
+    ...d, inspector: str(x.inspector, 60) || d.inspector, lokasi: str(x.lokasi, 40, lokasi) || lokasi,
+    ttd: d.ttd.map((s, i) => { const o = (ttd[i] ?? {}) as Record<string, unknown>; return { role: s.role, jab: str(o.jab, 40, s.jab), nama: str(o.nama, 60) }; }),
+    date: !fresh && typeof x.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.date) ? x.date : today,
     fill: { Frozen: f("Frozen"), Chilled: f("Chilled"), Dry: f("Dry") },
   };
 }

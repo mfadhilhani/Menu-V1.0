@@ -232,12 +232,12 @@ export default function App() {
     setS(() => next);
     return true;
   }, []);
-  // Waktu makan mengikuti jam selama "otomatis" aktif; memilih manual mematikannya.
+  // Waktu makan dan tanggal mengikuti jam selama "otomatis" aktif; memilih manual mematikannya.
   useEffect(() => {
     if (!loaded || !s.mealAuto) return;
     const tick = () => {
-      const m = mealByHour(new Date().getHours());
-      if (autoSet((x) => (x.meal === m || !x.mealAuto ? x : { ...x, meal: m }))) toast("Waktu makan otomatis: " + m);
+      const m = mealByHour(new Date().getHours()), today = workDay();
+      if (autoSet((x) => (!x.mealAuto || (x.meal === m && x.dt === today) ? x : { ...switchDay(x, today, today), meal: m }))) toast("Waktu makan otomatis: " + m);
     };
     tick();
     const id = setInterval(tick, 30000);
@@ -400,10 +400,10 @@ export default function App() {
                         {["Breakfast", "Lunch", "Dinner", "Supper"].map((m) => <option key={m}>{m}</option>)}
                       </select>
                     </div>
-                    <div><label htmlFor="dt">Tanggal</label><input id="dt" type="date" value={s.dt} min={addDays(workDay(), 1 - KEEP)} onChange={(e) => e.target.value && setS((x) => switchDay(x, e.target.value, workDay()))} /></div>
+                    <div><label htmlFor="dt">Tanggal</label><input id="dt" type="date" value={s.dt} min={addDays(workDay(), 1 - KEEP)} onChange={(e) => { const t = e.target.value; if (t) setS((x) => ({ ...switchDay(x, t, workDay()), mealAuto: x.mealAuto && t === workDay() })); }} /></div>
                   </div>
-                  <label className="chk"><input type="checkbox" checked={s.mealAuto} onChange={(e) => up(e.target.checked ? { mealAuto: true, meal: mealByHour(new Date().getHours()) } : { mealAuto: false })} /> Waktu makan otomatis sesuai jam</label>
-                  <div className="note">Breakfast 00.00-08.59, Lunch 09.00-13.59, Dinner 14.00-17.59, Supper 18.00-23.59. Hari berganti pukul 00.00. Memilih sendiri mematikan otomatis.</div>
+                  <label className="chk"><input type="checkbox" checked={s.mealAuto} onChange={(e) => (e.target.checked ? setS((x) => ({ ...switchDay(x, workDay(), workDay()), mealAuto: true, meal: mealByHour(new Date().getHours()) })) : up({ mealAuto: false }))} /> Waktu makan dan tanggal otomatis sesuai jam</label>
+                  <div className="note">Breakfast 00.00-08.59, Lunch 09.00-13.59, Dinner 14.00-17.59, Supper 18.00-23.59. Tanggal ikut hari ini dan berganti pukul 00.00. Memilih waktu makan atau tanggal sendiri mematikan otomatis.</div>
                   <div className="note">Ganti tanggal untuk mengisi hari lain, termasuk hari mendatang. Isian dan foto menu tiap tanggal terhapus otomatis {KEEP} hari kemudian.</div>
                   <div className="g1" style={{ marginTop: 12 }}>
                     <label htmlFor="jn">Jenis menu</label>

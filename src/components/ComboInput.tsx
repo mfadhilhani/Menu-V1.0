@@ -33,7 +33,7 @@ export default function ComboInput({ id, value, onChange, options, placeholder }
       {open && (
         <div className="sug">
           {all.map((o) => (
-            <button type="button" key={o} onPointerDown={(e) => { e.preventDefault(); pick(o); }}><b>{o}</b></button>
+            <button type="button" key={o} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(o)}><b>{o}</b></button>
           ))}
         </div>
       )}
