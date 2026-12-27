@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { blobOf, Brand, drawKolase, drawPoster, EXTRA_MAX, Meal, SlotView, SLOT_COUNT, TEMPLATE_NAMES, tvFrames } from "@/lib/canvas";
+import { blobOf, Brand, drawKolase, drawPoster, posterDate, EXTRA_MAX, Meal, SlotView, SLOT_COUNT, TEMPLATE_NAMES, tvFrames } from "@/lib/canvas";
 import { slotKey } from "@/lib/days";
 import { setLapImage } from "@/lib/laporanStore";
 import { libDel, libGet, libPut } from "@/lib/photolib";
@@ -60,7 +60,7 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
     let dead = false, pre: ReturnType<typeof setTimeout> | undefined;
     const t = setTimeout(async () => {
       try {
-        if (poster.current) await drawPoster(poster.current, meal, views, brand, tpl);
+        if (poster.current) await drawPoster(poster.current, meal, views, brand, tpl, posterDate(s.dt));
         const hk = !!kolase.current && (await drawKolase(kolase.current, views, brand, tplK));
         setHasKolase(hk);
         // File kiriman disiapkan sekarang: menu bagikan HP harus dibuka langsung dari ketukan tombol Kirim.
@@ -74,7 +74,7 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
     }, 150);
     // Isian berubah: kiriman video lama dihentikan supaya tidak berebut sinyal dengan kiriman baru.
     return () => { dead = true; clearTimeout(t); clearTimeout(pre); job.current?.ac.abort(); job.current = null; };
-  }, [meal, slots, photos.map, brand, ns, tpl, tplK]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [meal, slots, photos.map, brand, ns, tpl, tplK, s.dt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- simpanan foto per nama menu ----------
   // Foto yang dipasang untuk suatu menu disimpan dengan kunci nama menu itu, dan dipasang lagi otomatis saat nama

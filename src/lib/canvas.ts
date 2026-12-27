@@ -1,5 +1,5 @@
 // Penggambar poster, kartu kode warna, dan kolase (semua di canvas, sisi klien).
-import { fmt } from "./text";
+import { dateParts, fmt } from "./text";
 
 export type Bmp = ImageBitmap | HTMLImageElement;
 export type Meal = "Breakfast" | "Dinner";
@@ -155,9 +155,12 @@ const TF = '"Playfair Display SC", Georgia, "Times New Roman", serif';
 const DF = '"Hanken Grotesk", Arial, sans-serif';
 const IND = "#3A3AA0";
 
-export async function drawPoster(cv: HTMLCanvasElement, meal: Meal, slots: SlotView[], brand?: Brand | null, tpl = 0) {
+// Tanggal di poster, mis. "Sabtu, 27 Desember 2026" (dt = YYYY-MM-DD dari Info umum).
+export const posterDate = (dt: string) => { const d = dateParts(dt); return `${d.hari}, ${d.d} ${d.m} ${d.y}`; };
+
+export async function drawPoster(cv: HTMLCanvasElement, meal: Meal, slots: SlotView[], brand?: Brand | null, tpl = 0, date = "") {
   const th = THEMES[tpl - 1];
-  if (th) { await Promise.all([loadFonts(), document.fonts.load(`400 120px "Archivo Black"`, "MENU").catch(() => {})]); return drawThemed(cv, meal, slots, th, brand); }
+  if (th) { await Promise.all([loadFonts(), document.fonts.load(`400 120px "Archivo Black"`, "MENU").catch(() => {})]); return drawThemed(cv, meal, slots, th, brand, date); }
   const [bg] = await Promise.all([loadSrc(meal === "Breakfast" ? "/assets/poster-breakfast.png" : "/assets/poster-dinner.jpg"), loadFonts()]);
   const n = Math.max(0, Math.min(EXTRA_MAX, slots.length - SLOT_COUNT[meal]));
   cv.width = bg.naturalWidth; cv.height = bg.naturalHeight + (n ? (meal === "Breakfast" ? BF_BAND[n] : DN_SHIFT) : 0);
@@ -165,6 +168,12 @@ export async function drawPoster(cv: HTMLCanvasElement, meal: Meal, slots: SlotV
   if (!n) X.drawImage(bg, 0, 0); else if (meal === "Breakfast") composeBreakfast(X, bg, n); else composeDinner(X, bg, n);
   X.imageSmoothingQuality = "high";
   if (brand) { if (meal === "Breakfast") brandBreakfast(X, brand); else brandDinner(X, brand); }
+  if (date) {
+    // Breakfast: di bawah "Kantin BCP". Dinner: di bawah "KANTIN", di atas garis pemisah.
+    X.textAlign = "center"; X.textBaseline = "middle";
+    if (meal === "Breakfast") { X.fillStyle = "#000"; fit(X, date, (fs) => `700 ${fs}px ${PFONT}`, 46, 500, 26, 2); X.fillText(date, 415, 660); }
+    else { X.fillStyle = IND; fit(X, date, (fs) => `italic 700 ${fs}px ${DF}`, 34, 520, 20, 2); X.fillText(date, 965, 350); }
+  }
   if (meal === "Breakfast") {
     [...SL4, ...BF_EXTRA.slice(0, n).map((e) => ({ cx: e.cx + e.dx, cy: e.cy + e.dy, tx: e.tx + e.dx, ty: e.ty + e.dy }))].forEach((s, i) => {
       const p = slots[i]; if (!p) return;
@@ -221,9 +230,9 @@ const THEMES: Theme[] = [
 ];
 export const TEMPLATE_NAMES = ["Desain asli (bawaan)", ...THEMES.map((t) => t.name)];
 
-async function drawThemed(cv: HTMLCanvasElement, meal: Meal, slots: SlotView[], th: Theme, brand?: Brand | null) {
+async function drawThemed(cv: HTMLCanvasElement, meal: Meal, slots: SlotView[], th: Theme, brand?: Brand | null, date = "") {
   const bf = meal === "Breakfast", W = 1414, n = Math.max(slots.length, 1), cols = bf ? 2 : 3, rows = Math.ceil(n / cols);
-  const HEAD = 480, FOOT = 190, M = 60, cw = (W - 2 * M) / cols, ch = bf ? 570 : 610;
+  const HEAD = date ? 530 : 480, FOOT = 190, M = 60, cw = (W - 2 * M) / cols, ch = bf ? 570 : 610;
   cv.width = W; cv.height = HEAD + rows * ch + FOOT;
   const X = ctx2d(cv), H = cv.height;
   X.imageSmoothingQuality = "high";
@@ -234,6 +243,7 @@ async function drawThemed(cv: HTMLCanvasElement, meal: Meal, slots: SlotView[], 
   X.fillStyle = th.accent; fit(X, "MENU", (fs) => `400 ${fs}px ${HEAVY}`, 180, W - 2 * M, 80, 6); X.fillText("MENU", W / 2, 250);
   X.fillStyle = th.ink; X.font = `700 66px ${TF}`; X.fillText(meal.toUpperCase(), W / 2, 372);
   X.font = `400 40px ${DF}`; fit(X, st, (fs) => `400 ${fs}px ${DF}`, 40, W - 2 * M, 24, 2); X.fillText(st, W / 2, 432);
+  if (date) { X.font = `700 38px ${DF}`; X.fillText(date, W / 2, 486); }
 
   slots.forEach((p, i) => {
     const row = Math.floor(i / cols), inRow = Math.min(cols, n - row * cols), off = ((cols - inRow) * cw) / 2;
