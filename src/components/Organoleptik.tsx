@@ -98,6 +98,21 @@ async function toPng(c: HTMLCanvasElement): Promise<SigPng> {
   return { png: new Uint8Array(await b.arrayBuffer()), w: c.width, h: c.height };
 }
 
+// Cetak langsung dari pratinjau: lembar digambar tajam (3 px/pt) di iframe tersembunyi, A4 mendatar tanpa margin.
+async function printSheet(src: string) {
+  const f = document.createElement("iframe");
+  f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  document.body.appendChild(f);
+  const d = f.contentDocument!;
+  d.open();
+  d.write(`<!doctype html><title>Organoleptic Test</title><style>@page{size:A4 landscape;margin:0}html,body{margin:0}img{display:block;width:100%;height:auto}</style><img src="${src}">`);
+  d.close();
+  const img = d.querySelector("img")!;
+  await (img.complete ? Promise.resolve() : new Promise((r) => { img.onload = r; img.onerror = r; }));
+  f.contentWindow!.focus(); f.contentWindow!.print();
+  setTimeout(() => f.remove(), 60000);   // dialog cetak di HP tidak selalu memblokir: jangan dihapus terlalu cepat
+}
+
 export default function Organoleptik({ s, site, sync, toast }: Props) {
   // Urutan tetap: Chef, HSE / Nutr., PIC / PJO-PM.
   const sig: Sig[] = [useSyncedImg("/api/ttd", "ttd:org:", `${site}~0`, sync), useSyncedImg("/api/ttd", "ttd:org:", `${site}~1`, sync), useSyncedImg("/api/ttd", "ttd:org:", `${site}~2`, sync)];
@@ -129,6 +144,11 @@ export default function Organoleptik({ s, site, sync, toast }: Props) {
       toast(`${kind === "xlsx" ? "Excel" : "PDF"} diunduh. Kalau tidak terbuka, ketuk "Buka / bagikan".`);
     } catch (e) { toast("Gagal membuat file: " + (e instanceof Error ? e.message : "coba lagi")); } finally { setBusy(""); }
   };
+  const print = async () => {
+    setBusy("print");
+    try { const c = await orgPage(s, trimmed()); await printSheet(c.toDataURL("image/jpeg", 0.92)); }
+    catch { toast("Tidak bisa membuka cetak. Pakai Unduh PDF lalu cetak dari sana."); } finally { setBusy(""); }
+  };
   return (
     <section aria-labelledby="org-h">
       <h2 id="org-h">Form Organoleptic Test (Excel / PDF)</h2>
@@ -148,13 +168,14 @@ export default function Organoleptik({ s, site, sync, toast }: Props) {
         <button type="button" className="p" disabled={!!busy} onClick={() => make("xlsx")}>{busy === "xlsx" ? "Membuat Excel…" : "Unduh Excel"}</button>
         <button type="button" className="p" disabled={!!busy} onClick={() => make("pdf")}>{busy === "pdf" ? "Membuat PDF…" : "Unduh PDF"}</button>
         <button type="button" aria-expanded={pvOn} onClick={() => setPvOn((v) => !v)}>{pvOn ? "Tutup pratinjau" : "👁️ Pratinjau cetak"}</button>
+        {pvOn && <button type="button" className="p" disabled={!!busy || !pv} onClick={print}>{busy === "print" ? "Menyiapkan…" : "🖨️ Cetak"}</button>}
         {file && <button type="button" onClick={() => shareFile(file, toast)}>Buka / bagikan {file.name.endsWith(".pdf") ? "PDF" : "Excel"}</button>}
       </div>
       {pvOn && (
         <div className="org-pv">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {pv ? <img data-zoom src={pv} alt={`Pratinjau ${orgName(s.dt)}, A4 mendatar`} /> : <p className="hint">Menyiapkan pratinjau…</p>}
-          <p className="hint">Tampilan cetak A4 mendatar, sama dengan PDF. Ketuk gambar untuk memperbesar.</p>
+          <p className="hint">Tampilan cetak A4 mendatar, sama dengan PDF. Ketuk gambar untuk memperbesar, atau tekan Cetak untuk langsung print.</p>
         </div>
       )}
     </section>

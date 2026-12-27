@@ -6,6 +6,7 @@ import { DEFAULT_PREFS, initState, loadDraft, loadPrefs, Prefs, saveDraft, saveP
 import { useSiteLogo } from "@/lib/logo";
 import { JENIS } from "@/lib/options";
 import { pmDefault, pmOf } from "@/lib/gramasi";
+import { bindDocSync } from "@/lib/docsync";
 import { applyRemote, bindImgSync } from "@/lib/imgsync";
 import { setPhotoServer } from "@/lib/photolib";
 import { DEFAULT_SITE, emptyFields, isDefaultSite, KR, KS, MealData, MealKey, siteKey, siteName, Slot, State, Sync, synced, TF } from "@/lib/report";
@@ -141,6 +142,8 @@ export default function App() {
     bindImgSync(imgOn ? { ns, set: (k, r) => setS((p) => ({ ...p, img: { ...p.img, [k]: r } })) } : null);
   }, [imgOn, ns]);
   useEffect(() => { if (imgOn) applyRemote(s.img); }, [imgOn, ns, s.img]);
+  // Isian Harian & Laporan (Laporan, rekap Summary Briefing, Briefing, Checklist Penerimaan): lib/docsync.ts.
+  useEffect(() => { bindDocSync(imgOn ? key : null, bcp); }, [imgOn, key, bcp]);
   const logo = useSiteLogo(bcp ? "" : key, prefs.sync && !!authed);
   // Tutorial muncul sekali di perangkat ini setelah masuk dengan PIN; bisa diulang dari tombol ? (Cara pakai).
   const [tour, setTour] = useState(false);
@@ -476,7 +479,7 @@ export default function App() {
             )}
             <div hidden={s.tab !== "har"}><HarianTab toast={toast} sub={hSub} lap={bcp} /></div>
             {bcp && <div hidden={s.tab !== "lap"}><LaporanTab toast={toast} ns={ns} go={(x) => { setHSub(x); up({ tab: "har" }); window.scrollTo({ top: 0 }); }} /></div>}
-            <div hidden={s.tab !== "trm"}><TerimaTab toast={toast} /></div>
+            <div hidden={s.tab !== "trm"}><TerimaTab toast={toast} syncSite={key || "bcp"} sync={prefs.sync && !!authed} /></div>
             <div hidden={s.tab !== "scn"}><ScanTab toast={toast} openForm={(id) => { setHSub(id); up({ tab: "har" }); window.scrollTo({ top: 0 }); }} /></div>
           </>
         )}

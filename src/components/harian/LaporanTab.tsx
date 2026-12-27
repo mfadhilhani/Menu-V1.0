@@ -1,8 +1,9 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { drawRowCollage, drawTfCollage } from "@/lib/canvas";
-import { ACT, buildSlides, daysInMonth, jmlText, laporanName, rekapName, rekapRows, rekapSlide, rekapWindow, tglPanjang, type Laporan, type Rekap } from "@/lib/laporan";
-import { clearLapImage, lapImage, loadLaporan, loadLapImages, loadRekap, onRollover, rolloverLaporan, saveLaporan, setLapImage, upsertRekap, useLapVersion, type LapSlot } from "@/lib/laporanStore";
+import { onDocChange } from "@/lib/docsync";
+import { ACT, buildSlides, daysInMonth, jmlText, laporanName, periode, rekapName, rekapRows, rekapSlide, rekapWindow, tglPanjang, type Laporan, type Rekap } from "@/lib/laporan";
+import { clearLapImage, lapImage, loadLaporan, loadLapImages, loadRekap, onRollover, rekapLama, resetRekapLama, rolloverLaporan, saveLaporan, setLapImage, upsertRekap, useLapVersion, type LapSlot } from "@/lib/laporanStore";
 import { drawSlide, loadBg, prepare, renderPdf, renderPptx } from "@/lib/laporanRender";
 import { rekapXlsx } from "@/lib/rekapXlsx";
 import { usePhotoList } from "@/lib/photos";
@@ -79,6 +80,9 @@ export default function LaporanTab({ toast, ns, go }: Props) {
 
   useEffect(() => { setL((x) => ({ ...loadLaporan(), date: x.date })); setRekap(loadRekap()); setReady(true); }, []);
   useEffect(() => { if (ready) saveLaporan(L); }, [L, ready]);
+  // Diubah dari perangkat lain (lib/docsync.ts): muat ulang.
+  useEffect(() => onDocChange((n) => { if (n === "laporan") setL(loadLaporan()); if (n === "rekap" || n === "rekapCut") setRekap(loadRekap()); }), []);
+  const [got, setGot] = useState<string[]>([]), [askReset, setAskReset] = useState(false);   // bulan lama yang Excel-nya sudah diunduh
   const up = (p: Partial<Laporan>) => setL((x) => ({ ...x, ...p }));
 
   // Foto form Harian (Dokumentasi, Daftar Hadir, Hygiene) masuk otomatis ke slot Laporan saat diisi, sesuai shift pada form.
@@ -159,9 +163,13 @@ export default function LaporanTab({ toast, ns, go }: Props) {
     const { pr, slides } = await make();
     keep(new File([new Uint8Array(await renderPdf(slides, pr.bmps))], `${laporanName(L.date)}.pdf`, { type: "application/pdf" }));
   });
-  const xlsx = () => guardBusy("Excel", async () => {
-    saveBlob(new Blob([new Uint8Array(await rekapXlsx(L.date, rekapRows(rekap, L.date)))], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${rekapName(L.date)}.xlsx`); toast("Excel diunduh");
+  const xlsxOf = (d: string) => guardBusy("Excel", async () => {
+    saveBlob(new Blob([new Uint8Array(await rekapXlsx(d, rekapRows(rekap, d)))], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${rekapName(d)}.xlsx`); toast("Excel diunduh");
+    setGot((x) => (x.includes(d.slice(0, 7)) ? x : [...x, d.slice(0, 7)]));
   });
+  const xlsx = () => xlsxOf(L.date);
+  // Reset bulanan: rekap bulan-bulan sebelum bulan ini dibuang (di semua perangkat), setelah Excel tiap bulan itu diunduh.
+  const lama = rekapLama(rekap, todayStr()), siap = lama.every((m) => got.includes(m));
 
   // Judul kotak Daily Activity: isian sendiri, bawaannya judul yang biasa dipakai.
   const ttl = (key: string) => {
@@ -227,6 +235,22 @@ export default function LaporanTab({ toast, ns, go }: Props) {
           <button type="button" onClick={() => setAllDays((x) => !x)}>{allDays ? "Hanya 7 hari terakhir" : `Semua tanggal (${daysInMonth(L.date)})`}</button>
           <button type="button" disabled={!!busy} onClick={xlsx}>{busy === "Excel" ? "Membuat…" : "Unduh Excel rekap bulan"}</button>
         </div>
+        {lama.length > 0 && (
+          <div className="hv-reset">
+            <p className="hint" style={{ margin: "8px 0 4px" }}>
+              Bulan sudah berganti. Rekap {lama.map((m) => periode(m + "-01")).join(", ")} masih tersimpan. Unduh Excel-nya dulu, lalu reset supaya rekap mulai dari bulan ini.
+            </p>
+            <div className="acts">
+              {lama.map((m) => (
+                <button key={m} type="button" disabled={!!busy} onClick={() => xlsxOf(m + "-01")}>{got.includes(m) ? "✓ " : ""}Unduh Excel {periode(m + "-01")}</button>
+              ))}
+              {askReset
+                ? <><button type="button" className="d" onClick={() => { setRekap(resetRekapLama(todayStr())); setAskReset(false); toast("Rekap bulan lalu direset"); }}>Ya, reset</button><button type="button" onClick={() => setAskReset(false)}>Batal</button></>
+                : <button type="button" className="d" disabled={!siap} onClick={() => setAskReset(true)} title={siap ? "" : "Unduh Excel bulan itu dulu"}>Reset rekap bulanan</button>}
+            </div>
+            {!siap && <p className="hint" style={{ margin: "4px 0 0" }}>Tombol reset aktif setelah Excel {lama.length > 1 ? "semua bulan di atas" : "bulan itu"} diunduh.</p>}
+          </div>
+        )}
       </section>
 
       <section aria-labelledby="hv-l4">

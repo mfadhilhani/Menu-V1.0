@@ -15,7 +15,7 @@ function Status({ id }: { id: string }) {
   return <b className="hv-ok">{p.sent ? "✓ terkirim" : p.files.length ? `● ${p.files.length} foto siap` : ""}</b>;
 }
 
-export default function TerimaTab({ toast }: { toast: (m: string) => void }) {
+export default function TerimaTab({ toast, syncSite, sync }: { toast: (m: string) => void; syncSite: string; sync: boolean }) {
   const [date, setDate] = useState(todayStr());
   const [site, setSite] = useState("BCP");
   const [cur, setCur] = useState<Suhu>("Frozen");
@@ -84,7 +84,7 @@ export default function TerimaTab({ toast }: { toast: (m: string) => void }) {
           })}
         </div>
       )))}
-      <ChecklistPenerimaan suhu={cur} site={s} toast={toast} />
+      <ChecklistPenerimaan suhu={cur} site={s} toast={toast} syncSite={syncSite} sync={sync} />
       {aktif.length > 0 && (
         <div className="hv-sticky">
           <button type="button" className="hv-wa" disabled={siap.length === 0} onClick={next}>Kirim berikutnya{siap.length ? ` (${siap.length})` : ""}</button>

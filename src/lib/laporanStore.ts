@@ -2,10 +2,12 @@
 // Penyimpanan Laporan Harian di perangkat ini:
 // - gambar slot (Dokumentasi, Daftar Hadir, Hygiene, Organolpetik, Kegiatan, Kode Warna, Before/After): IndexedDB kunci
 //   "lap:<slot>", tidak dihapus otomatis. Form Harian, Test Food, dan poster Dinner mengisinya sendiri lewat setLapImage;
-// - rekap Summary Briefing per tanggal: localStorage "tfm2_rekap";
+// - rekap Summary Briefing per tanggal: localStorage "tfm2_rekap", tetap ada sampai direset per bulan (resetRekapLama);
 // - isian laporan: localStorage "tfm2_laporan".
+// Isian laporan dan rekap ikut tersinkron ke perangkat lain pada site yang sama (lib/docsync.ts).
 import { useSyncExternalStore } from "react";
 import { idbDel, idbGet, idbSet } from "./idb";
+import { docTouched, registerDoc } from "./docsync";
 import { dropImg, onImgChange, pushImg } from "./imgsync";
 import { clearAllPhotos } from "./harianPhotos";
 import { briefToRekap, dailyLaporan, defaultLaporan, sanitizeLaporan, sanitizeRekap, type Laporan, type Rekap, type RekapIsi } from "./laporan";
@@ -76,9 +78,26 @@ export function rolloverLaporan(): Promise<boolean> {
 }
 
 // ---------- rekap Summary Briefing ----------
-const RKEY = "tfm2_rekap", LKEY = "tfm2_laporan";
-export function loadRekap(): Rekap { try { return sanitizeRekap(JSON.parse(localStorage.getItem(RKEY) || "null")); } catch { return {}; } }
-export function saveRekap(r: Rekap) { try { localStorage.setItem(RKEY, JSON.stringify(r)); } catch { /* penyimpanan penuh */ } }
+const RKEY = "tfm2_rekap", LKEY = "tfm2_laporan", CKEY = "tfm2_rekap_cut";
+// Bulan terakhir yang sudah direset ("YYYY-MM"): tanggal sampai bulan itu tidak dimuat lagi (juga dari perangkat lain).
+export function loadRekapCut(): string { try { const v = JSON.parse(localStorage.getItem(CKEY) || '""'); return typeof v === "string" && /^\d{4}-\d{2}$/.test(v) ? v : ""; } catch { return ""; } }
+export function loadRekap(): Rekap {
+  try {
+    const r = sanitizeRekap(JSON.parse(localStorage.getItem(RKEY) || "null")), cut = loadRekapCut();
+    return cut ? Object.fromEntries(Object.entries(r).filter(([d]) => d.slice(0, 7) > cut)) : r;
+  } catch { return {}; }
+}
+export function saveRekap(r: Rekap) { try { localStorage.setItem(RKEY, JSON.stringify(r)); } catch { /* penyimpanan penuh */ } docTouched(); }
+// Bulan sebelum bulan ini yang masih punya isian rekap ("YYYY-MM", urut).
+export const rekapLama = (r: Rekap, today: string) => [...new Set(Object.keys(r).map((d) => d.slice(0, 7)))].filter((m) => m < today.slice(0, 7)).sort();
+// Reset bulanan: buang rekap semua bulan sebelum bulan ini, di semua perangkat. Excel bulan-bulan itu diunduh dulu (LaporanTab).
+export function resetRekapLama(today: string): Rekap {
+  const [y, m] = today.split("-").map(Number), prev = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+  try { localStorage.setItem(CKEY, JSON.stringify(prev > loadRekapCut() ? prev : loadRekapCut())); } catch { /* penyimpanan penuh */ }
+  const r = loadRekap();
+  saveRekap(r);
+  return r;
+}
 export function upsertRekap(date: string, isi: Partial<RekapIsi>): Rekap {
   const r = loadRekap(), cur = r[date] ?? { jml: "", bahas: "", hasil: "" };
   const next = { ...r, [date]: { ...cur, ...isi } };
@@ -93,4 +112,8 @@ export function recordBriefing(b: { date: string; jml: string; materi: string[];
 }
 
 export const loadLaporan = (): Laporan => { try { return sanitizeLaporan(JSON.parse(localStorage.getItem(LKEY) || "null"), todayStr()); } catch { return defaultLaporan(todayStr()); } };
-export const saveLaporan = (l: Laporan) => { try { localStorage.setItem(LKEY, JSON.stringify(l)); } catch { /* penyimpanan penuh */ } };
+export const saveLaporan = (l: Laporan) => { try { localStorage.setItem(LKEY, JSON.stringify(l)); } catch { /* penyimpanan penuh */ } docTouched(); };
+
+registerDoc("laporan", LKEY, loadLaporan, { bcp: true, prep: rolloverLaporan });
+registerDoc("rekap", RKEY, loadRekap);
+registerDoc("rekapCut", CKEY, loadRekapCut);

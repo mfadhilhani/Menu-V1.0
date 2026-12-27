@@ -89,15 +89,16 @@ const toDraft = (r: Kv | null): Draft | null => {
   if (!r || !r.json) return null;
   try { return { at: r.at, day: r.day, device: r.device, state: JSON.parse(r.json) }; } catch { return null; }
 };
-export async function getDraft(site: string): Promise<Draft | null> {
-  return toDraft((await kvGet(sheets.DRAFT_TAB(), site)).cur);
+// tab lain (mis. "harian" untuk isian Harian & Laporan, lib/docsync.ts) memakai aturan yang sama.
+export async function getDraft(site: string, tab = sheets.DRAFT_TAB()): Promise<Draft | null> {
+  return toDraft((await kvGet(tab, site)).cur);
 }
-export async function putDraft(site: string, d: { base: number; day: string; device: string; state: Record<string, unknown> }): Promise<{ ok: boolean; at?: number; draft: Draft | null }> {
-  const { row, cur: raw } = await kvGet(sheets.DRAFT_TAB(), site);
+export async function putDraft(site: string, d: { base: number; day: string; device: string; state: Record<string, unknown> }, tab = sheets.DRAFT_TAB()): Promise<{ ok: boolean; at?: number; draft: Draft | null }> {
+  const { row, cur: raw } = await kvGet(tab, site);
   const cur = toDraft(raw);
   if (cur && (cur.day > d.day || (cur.day === d.day && cur.at !== d.base))) return { ok: false, draft: cur };
   const at = Math.max(Date.now(), (raw?.at ?? 0) + 1);
-  await kvPut(sheets.DRAFT_TAB(), row, { site, at, day: d.day, device: d.device, json: JSON.stringify(d.state) });
+  await kvPut(tab, row, { site, at, day: d.day, device: d.device, json: JSON.stringify(d.state) });
   return { ok: true, at, draft: null };
 }
 

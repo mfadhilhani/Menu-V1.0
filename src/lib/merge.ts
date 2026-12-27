@@ -40,3 +40,23 @@ export function merge3(base: Obj | null, local: Obj, remote: Obj): Obj {
   }
   return out;
 }
+
+// Isian Harian & Laporan antar perangkat (lib/docsync.ts): satu objek { laporan, brief, ckl, rekap, rekapCut }.
+// - laporan, brief, ckl: yang terbaru menimpa. Isian yang diubah di sini dan belum terkirim dianggap terbaru; draf
+//   server dari hari sebelumnya tidak menimpa isian hari ini. Tanpa base (pertama kali di site ini): ikut server.
+// - rekap (Summary Briefing per tanggal): digabung dari semua perangkat dan tetap tersimpan; per tanggal mengikuti
+//   aturan yang sama. rekapCut = bulan terakhir yang sudah direset ("YYYY-MM"): tanggal sampai bulan itu dibuang.
+export function mergeHarian(base: Obj | null, local: Obj, remote: Obj, sameDay: boolean): Obj {
+  const out: Obj = { ...local };
+  if (sameDay) for (const k of Object.keys(remote)) if (k !== "rekap" && k !== "rekapCut" && (!base || eq(local[k], base[k]))) out[k] = remote[k];
+  const cut = [local.rekapCut, remote.rekapCut].filter((v): v is string => typeof v === "string").sort().pop() ?? "";
+  const obj = (o: unknown): Obj => (isObj(o) ? o : {});
+  const lr = obj(local.rekap), rr = obj(remote.rekap), br = obj(base?.rekap), rekap: Obj = {};
+  for (const d of new Set([...Object.keys(lr), ...Object.keys(rr)])) {
+    if (d.slice(0, 7) <= cut) continue;
+    if (!(d in lr)) { if (!(base && d in br && eq(rr[d], br[d]))) rekap[d] = rr[d]; continue; }  // dihapus di sini: tetap terhapus
+    if (!(d in rr)) { if (!(base && sameDay && d in br && eq(lr[d], br[d]))) rekap[d] = lr[d]; continue; }
+    rekap[d] = base && eq(lr[d], br[d]) ? rr[d] : lr[d];
+  }
+  return { ...out, rekap, rekapCut: cut };
+}

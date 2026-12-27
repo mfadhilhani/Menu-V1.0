@@ -5,12 +5,15 @@ import { nowHM, type Suhu } from "@/lib/harian";
 import { checklistPdf } from "@/lib/checklistPdf";
 import { saveFile, shareFile } from "@/lib/share";
 import { todayStr } from "@/lib/text";
-import { ttdDel, ttdFromXlsx, ttdGet, ttdSet } from "@/lib/ttd";
+import { docTouched, onDocChange, registerDoc } from "@/lib/docsync";
+import { useSyncedImg } from "@/lib/logo";
+import { ttdDel, ttdFromXlsx, ttdGet } from "@/lib/ttd";
 
 // Checklist Inspeksi Penerimaan (form HSE-FSA-SFM-014) untuk jenis suhu yang dipilih di tab Terima, diunduh sebagai PDF.
-// Isian disimpan di perangkat ini. Awalnya berisi isian file contoh; hari baru membawa isian terakhir (PO/DO dan jam tiba dikosongkan).
+// Isian dan tanda tangan tersimpan di perangkat ini dan ikut tersinkron ke perangkat lain pada site yang sama. Awalnya berisi isian file contoh; hari baru membawa isian terakhir (PO/DO dan jam tiba dikosongkan).
 const KEY = "tfm2_ckl";
 const load = (site: string) => { try { return sanitizeCkl(JSON.parse(localStorage.getItem(KEY) || "null"), todayStr(), site); } catch { return sanitizeCkl(null, todayStr(), site); } };
+registerDoc("ckl", KEY, () => load("BCP"));
 
 function Items({ items, ans, set, id }: { items: string[]; ans: Ans[]; set: (i: number, p: Partial<Ans>) => void; id: string }) {
   return (
@@ -32,22 +35,29 @@ function Items({ items, ans, set, id }: { items: string[]; ans: Ans[]; set: (i: 
   );
 }
 
-export default function ChecklistPenerimaan({ suhu, site, toast }: { suhu: Suhu; site: string; toast: (m: string) => void }) {
+type Props = { suhu: Suhu; site: string; toast: (m: string) => void; syncSite: string; sync: boolean };
+export default function ChecklistPenerimaan({ suhu, site, toast, syncSite, sync }: Props) {
   const [st, setSt] = useState<CklState>(() => sanitizeCkl(null, todayStr(), site));
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pdf, setPdf] = useState<File | null>(null);
-  const [sig, setSig] = useState<(string | null)[]>([null, null, null]);   // URL pratinjau tanda tangan
-  const blobs = useRef<(Blob | null)[]>([null, null, null]);
+  // Tanda tangan: tersimpan di perangkat (IndexedDB "ttd:ckl:...") dan di tab "ttd" Google Sheet, sampai dihapus.
+  const k = syncSite || "bcp", t = [useSyncedImg("/api/ttd", "ttd:ckl:", `${k} ckl~0`, sync), useSyncedImg("/api/ttd", "ttd:ckl:", `${k} ckl~1`, sync), useSyncedImg("/api/ttd", "ttd:ckl:", `${k} ckl~2`, sync)];
+  const sig = t.map((x) => x.data || null);
+  const tRef = useRef(t); tRef.current = t;
 
   useEffect(() => { setSt(load(site)); setReady(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (ready) try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* penyimpanan penuh */ } }, [st, ready]);
-  const reloadSig = async () => {
-    const bs = await Promise.all([0, 1, 2].map(ttdGet));
-    blobs.current = bs;
-    setSig((old) => { old.forEach((u) => u && URL.revokeObjectURL(u)); return bs.map((b) => (b ? URL.createObjectURL(b) : null)); });
-  };
-  useEffect(() => { void reloadSig(); }, []);
+  useEffect(() => onDocChange((n) => { if (n === "ckl") { setSt(load(site)); setPdf(null); } }), [site]);
+  useEffect(() => { if (ready) try { localStorage.setItem(KEY, JSON.stringify(st)); docTouched(); } catch { /* penyimpanan penuh */ } }, [st, ready]);
+  // Tanda tangan lama (versi sebelum sinkron, IndexedDB "ttd:<urutan>") dipindah sekali ke penyimpanan yang tersinkron.
+  useEffect(() => {
+    void (async () => {
+      for (const i of [0, 1, 2]) {
+        const b = await ttdGet(i);
+        if (b && !(await tRef.current[i].set(new File([b], "ttd.png", { type: b.type || "image/png" })))) await ttdDel(i);
+      }
+    })();
+  }, [k]);
 
   const f = st.fill[suhu], def = CKL[suhu], pg = progress(f);
   const up = (p: Partial<CklState>) => { setPdf(null); setSt((x) => ({ ...x, ...p })); };
@@ -64,16 +74,20 @@ export default function ChecklistPenerimaan({ suhu, site, toast }: { suhu: Suhu;
   const setSec = (s: number) => (i: number, p: Partial<Ans>) => upF((c) => ({ sec: c.sec.map((g, k) => (k === s ? g.map((a, j) => (j === i ? { ...a, ...p } : a)) : g)) }));
   const allY = (a: Ans[]) => a.map((x) => (x.v ? x : { ...x, v: "Y" as const }));
 
-  const pickSig = async (i: number, file?: File) => { if (!file) return; await ttdSet(i, file); await reloadSig(); setPdf(null); };
+  const pickSig = async (i: number, file?: File) => { if (!file) return; const err = await t[i].set(file); if (err) toast(err); setPdf(null); };
   const fromXlsx = async (file?: File) => {
     if (!file) return;
-    try { const n = await ttdFromXlsx(file); await reloadSig(); setPdf(null); toast(n ? `${n} tanda tangan diambil dari Excel` : "Tidak ada gambar tanda tangan di Excel itu"); }
+    try {
+      const bs = await ttdFromXlsx(file);
+      let n = 0;
+      for (const [i, b] of bs.entries()) if (b && !(await t[i].set(new File([b], "ttd", { type: b.type })))) n++;
+      setPdf(null); toast(n ? `${n} tanda tangan diambil dari Excel` : "Tidak ada gambar tanda tangan di Excel itu"); }
     catch { toast("Berkas Excel tidak bisa dibaca"); }
   };
   const make = async () => {
     setBusy(true);
     try {
-      const bmps = await Promise.all(blobs.current.map(async (b) => (b ? createImageBitmap(b).catch(() => null) : null)));
+      const bmps = await Promise.all(t.map(async (x) => (x.img ? createImageBitmap(x.img).catch(() => null) : null)));
       // Isian contoh dipakai apa adanya (belum ada yang diubah): jam tiba = sekarang.
       const tiba = f.tiba || nowHM(), s = { ...st, fill: { ...st.fill, [suhu]: { ...f, tiba } } };
       if (!f.tiba) setSt((x) => (x.fill[suhu].tiba ? x : { ...x, fill: { ...x.fill, [suhu]: { ...x.fill[suhu], tiba } } }));
@@ -125,7 +139,7 @@ export default function ChecklistPenerimaan({ suhu, site, toast }: { suhu: Suhu;
 
       <details className="hv-cd">
         <summary>Tanda tangan {sig.filter(Boolean).length}/3</summary>
-        <p className="hint" style={{ marginTop: 4 }}>Tanda tangan disimpan hanya di perangkat ini dan dipakai otomatis di setiap PDF. Bisa diganti kapan saja.</p>
+        <p className="hint" style={{ marginTop: 4 }}>{sync ? "Tanda tangan tersimpan dan muncul di semua perangkat pada site yang sama" : "Sinkron mati: tanda tangan hanya tersimpan di perangkat ini"}, dipakai otomatis di setiap PDF. Bisa diganti kapan saja.</p>
         <label className="hv-btn ghost" style={{ marginBottom: 8 }}>Ambil tanda tangan dari Excel checklist
           <input className="hv-vh" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => { void fromXlsx(e.target.files?.[0]); e.target.value = ""; }} />
         </label>
@@ -137,7 +151,7 @@ export default function ChecklistPenerimaan({ suhu, site, toast }: { suhu: Suhu;
               {sig[i] ? <img data-zoom src={sig[i]!} alt={`Tanda tangan ${s.jab}`} /> : <div className="ck-nosig">Belum ada tanda tangan</div>}
               <div className="acts" style={{ marginTop: 4 }}>
                 <label className="hv-btn ghost">{sig[i] ? "Ganti" : "Pasang"}<input className="hv-vh" type="file" accept="image/*" onChange={(e) => { void pickSig(i, e.target.files?.[0]); e.target.value = ""; }} /></label>
-                {sig[i] && <button type="button" onClick={async () => { await ttdDel(i); await reloadSig(); setPdf(null); }}>Hapus</button>}
+                {sig[i] && <button type="button" onClick={async () => { await t[i].clear(); setPdf(null); }}>Hapus</button>}
               </div>
               <label htmlFor={`ck-nm${i}`}>Nama</label>
               <input id={`ck-nm${i}`} value={s.nama} maxLength={60} placeholder="Nama (opsional)" onChange={(e) => up({ ttd: st.ttd.map((x, k) => (k === i ? { ...x, nama: e.target.value } : x)) })} />

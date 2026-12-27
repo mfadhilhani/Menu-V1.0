@@ -1,11 +1,14 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { acakPoin, asalPoin, Brief, briefingText, daftarMateri, defaultBrief, headerAlasan, limitAlasan, MATERI_UTAMA, poolAlasan, sanitizeBrief, selaraskan, TIMS } from "@/lib/briefing";
+import { docTouched, onDocChange, registerDoc } from "@/lib/docsync";
 import { recordBriefing } from "@/lib/laporanStore";
 import { copyText, openWa } from "@/lib/share";
 import { dateParts } from "@/lib/text";
 
 const KEY = "tfm2_brief";
+const loadBrief = () => { try { return sanitizeBrief(JSON.parse(localStorage.getItem(KEY) || "null")); } catch { return defaultBrief(); } };
+registerDoc("brief", KEY, loadBrief);   // ikut tersinkron ke perangkat lain pada site yang sama (lib/docsync.ts)
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 const clean = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 160);
 
@@ -21,8 +24,9 @@ export default function Briefing({ toast }: { toast: (m: string) => void }) {
   const [ownA, setOwnA] = useState("");
   const ownRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { try { setB(sanitizeBrief(JSON.parse(localStorage.getItem(KEY) || "null"))); } catch { /* pakai bawaan */ } setReady(true); }, []);
-  useEffect(() => { if (ready) try { localStorage.setItem(KEY, JSON.stringify(b)); recordBriefing(b); } catch { /* penyimpanan penuh */ } }, [b, ready]);
+  useEffect(() => { setB(loadBrief()); setReady(true); }, []);
+  useEffect(() => onDocChange((n) => { if (n === "brief") { setB(loadBrief()); setManual(null); } }), []);
+  useEffect(() => { if (ready) try { localStorage.setItem(KEY, JSON.stringify(b)); recordBriefing(b); docTouched(); } catch { /* penyimpanan penuh */ } }, [b, ready]);
 
   const up = (p: Partial<Brief>) => { setB((x) => ({ ...x, ...p })); setManual(null); };
   const text = useMemo(() => briefingText(b), [b]);
