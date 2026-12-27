@@ -76,3 +76,11 @@ test("emptyFields: kolom kosong Test Food dan Menu & Kalori terdeteksi", async (
   s.md.Supper.rows = [{ id: "a", n: "Nasi", kkal: "", gram: "" }];
   assert.deepEqual(emptyFields(s, "kal"), ["Kalori Nasi"]);
 });
+
+test("kalori gramasi = gram / 100 × kkal per 100 g", async () => {
+  const { kalOf } = await import("@/lib/gramasi");
+  assert.equal(kalOf("310", 130), 403);
+  assert.equal(kalOf("77,5", 200), 155);
+  assert.equal(kalOf("", 130), null);
+  assert.equal(kalOf("100", null), null);
+});

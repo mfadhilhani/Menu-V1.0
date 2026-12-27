@@ -2,9 +2,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import JSZip from "jszip";
 import { blobOf, drawGramCollage } from "@/lib/canvas";
-import { gramasiText, pmDefault, pmOf, pmRows, PM, PMeal, rowLabel, tfIdx, zipName } from "@/lib/gramasi";
+import { gramasiText, kalOf, pmDefault, pmOf, pmRows, PM, PMeal, rowLabel, tfIdx, zipName } from "@/lib/gramasi";
 import { useSlotPhotos } from "@/lib/photos";
-import { num } from "@/lib/text";
+import { fmt, norm, num } from "@/lib/text";
+import { useFoods } from "../FoodsContext";
 import type { MealKey, State, Sync } from "@/lib/report";
 import NameInput from "../NameInput";
 import type { Ask } from "../Confirm";
@@ -33,6 +34,14 @@ export default function Gramasi({ s, setS, syncOf, ns, toast, confirm }: Props) 
       return k < 0 ? x : { ...x, md: { ...x.md, [p.meal]: { ...md, menu: md.menu.map((r, j) => (j === k ? { ...r, n: v } : r)) } } };
     });
   };
+
+  // kkal per 100 g: nomor 2-5 dari baris Menu & Kalori pasangannya (sid sama) kalau terisi, selain itu dari data makanan menurut nama.
+  const { foods } = useFoods();
+  const kr = s.md[p.meal]?.rows ?? [];
+  const krOf = (i: number) => { const sid = tfRow(i)?.sid; return sid ? kr.find((x) => x.sid === sid) : undefined; };
+  const per100 = rows.map((r, i) => (r.fixed ? num(krOf(i)?.kkal) : null) ?? (r.name ? foods.find((f) => f.key === norm(r.name))?.kkal ?? null : null));
+  const kal = rows.map((r, i) => kalOf(r.gram, per100[i]));
+  const totKal = kal.reduce<number>((a, k) => a + (k ?? 0), 0);
 
   const has = rows.map((_, i) => !!ph.map[ids[i]]);
   const have = has.filter(Boolean).length;
@@ -141,10 +150,14 @@ export default function Gramasi({ s, setS, syncOf, ns, toast, confirm }: Props) 
               {r.ok == null ? `Standar ${r.std} gr` : r.ok ? <><b className="gr-b ok">✓</b>Sesuai standar ({r.std} gr)</> : <><b className="gr-b no">✗</b>Kurang {Math.round((r.std - (num(r.gram) ?? 0)) * 10) / 10} gr dari standar {r.std} gr</>}
             </p>
           )}
+          {per100[i] != null && (
+            <p className="gr-n">{kal[i] == null ? `${fmt(per100[i]!)} kkal/100 g` : `${r.gram} gr ÷ 100 × ${fmt(per100[i]!)} kkal = ${fmt(kal[i]!)} kkal`}</p>
+          )}
           </div>
         );
       })}
 
+      <p style={{ margin: "10px 0 0" }}><b>Total kalori: {fmt(Math.round(totKal * 10) / 10)} kkal</b>{kal.some((k, i) => k == null && rows[i].name) && <span className="hint"> (nomor tanpa gramasi atau kalori belum dihitung)</span>}</p>
       <div className="acts">
         <label className="hv-btn ghost">🖼 Pilih banyak foto<input className="hv-vh" type="file" accept="image/*" multiple onChange={(e) => { void bulk(e.target.files); e.target.value = ""; }} /></label>
         {have > 0 && <button type="button" onClick={() => confirm({

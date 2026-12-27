@@ -46,3 +46,6 @@ export function gramasiText(s: State, has?: boolean[]): string {
 
 // Nama file di dalam ZIP: "1-nasi-putih.jpg". Hanya huruf, angka, dan strip.
 export const zipName = (r: PRow) => `${r.no}-${(r.name || "foto").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "foto"}.jpg`;
+
+// Kalori porsi = gram / 100 × kkal per 100 g (dibulatkan 0,1). null kalau gram atau kkal belum ada.
+export const kalOf = (gram: string, per100: number | null) => { const g = num(gram); return g == null || per100 == null ? null : Math.round(g * per100 / 10) / 10; };
