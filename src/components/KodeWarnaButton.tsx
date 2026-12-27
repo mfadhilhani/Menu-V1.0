@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { blobOf, Brand, drawKolase, TEMPLATE_NAMES } from "@/lib/canvas";
+import { blobOf, Brand, drawKolase, posterDate, TEMPLATE_NAMES } from "@/lib/canvas";
 import { slotKey } from "@/lib/days";
 import { setLapImage } from "@/lib/laporanStore";
 import { useSlotPhotos } from "@/lib/photos";
@@ -25,7 +25,7 @@ export default function KodeWarnaButton({ s, ns, brand, toast }: { s: State; ns:
       const views = slots.map((x) => ({ name: toTitle(x.n), desc: x.desc, kkal: num(x.kkal), img: photos.map[slotKey(ns, s.dt, x.id)]?.bmp ?? null }));
       const cv = document.createElement("canvas");
       try {
-        if (!(await drawKolase(cv, views, brand, tpl)) || dead) return;
+        if (!(await drawKolase(cv, views, brand, tpl, posterDate(s.dt))) || dead) return;
         const b = await blobOf(cv, "image/jpeg", 0.9);
         if (!dead) { ready.current = b; setOk(true); }
       } catch (e) { console.error("[kode warna]", e); }

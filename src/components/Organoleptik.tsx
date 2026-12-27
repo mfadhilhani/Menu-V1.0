@@ -1,0 +1,122 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { useSyncedImg } from "@/lib/logo";
+import { ORG_MEALS, ORG_ROLES, orgName, orgRows, orgXlsx, type SigPng } from "@/lib/organoleptik";
+import { orgPdf } from "@/lib/organoleptikPdf";
+import type { State } from "@/lib/report";
+import { saveFile, shareFile } from "@/lib/share";
+
+// Form Daily Organoleptic Test (Excel dan PDF) dari isian Test Food hari ini: menu 2-5 tiap waktu makan, centang
+// Rasa/Tampilan/Higiene. Tanda tangan Chef, HSE/Nutr., PIC/PJO-PM diunggah atau digores di layar; tersimpan di perangkat
+// dan (kalau sinkron menyala) di tab "ttd" Google Sheet untuk semua perangkat pada site yang sama, sampai dihapus di sini.
+type Props = { s: State; site: string; sync: boolean; toast: (m: string) => void };
+
+// Kotak tanda tangan di layar (jari atau mouse). Hasilnya PNG berlatar transparan.
+function SignPad({ onDone, onCancel }: { onDone: (f: File) => void; onCancel: () => void }) {
+  const cv = useRef<HTMLCanvasElement>(null), drawn = useRef(false), last = useRef<[number, number] | null>(null);
+  const pos = (e: React.PointerEvent<HTMLCanvasElement>): [number, number] => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return [((e.clientX - r.left) * e.currentTarget.width) / r.width, ((e.clientY - r.top) * e.currentTarget.height) / r.height];
+  };
+  const line = (a: [number, number], b: [number, number]) => {
+    const x = cv.current!.getContext("2d")!;
+    x.strokeStyle = "#0b1f4d"; x.lineWidth = 5; x.lineCap = "round"; x.lineJoin = "round";
+    x.beginPath(); x.moveTo(...a); x.lineTo(...b); x.stroke();
+    drawn.current = true;
+  };
+  const clear = () => { const c = cv.current!; c.getContext("2d")!.clearRect(0, 0, c.width, c.height); drawn.current = false; };
+  const save = () => {
+    if (!drawn.current) { onCancel(); return; }
+    cv.current!.toBlob((b) => b && onDone(new File([b], "ttd.png", { type: "image/png" })), "image/png");
+  };
+  return (
+    <div>
+      <canvas ref={cv} width={600} height={220} className="org-pad" aria-label="Kotak tanda tangan, goreskan jari atau mouse"
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); last.current = pos(e); line(last.current, last.current); }}
+        onPointerMove={(e) => { if (!last.current) return; const p = pos(e); line(last.current, p); last.current = p; }}
+        onPointerUp={() => { last.current = null; }} onPointerCancel={() => { last.current = null; }} />
+      <div className="acts" style={{ marginTop: 4 }}>
+        <button type="button" className="p" onClick={save}>Simpan</button>
+        <button type="button" onClick={clear}>Ulangi</button>
+        <button type="button" onClick={onCancel}>Batal</button>
+      </div>
+    </div>
+  );
+}
+
+type Sig = ReturnType<typeof useSyncedImg>;
+function Signer({ i, t, toast }: { i: number; t: Sig; toast: (m: string) => void }) {
+  const [pad, setPad] = useState(false), [del, setDel] = useState(false);
+  const put = async (f?: File) => { if (!f) return; const err = await t.set(f); toast(err || `Tanda tangan ${ORG_ROLES[i]} disimpan`); setPad(false); };
+  return (
+    <div className="ck-signer">
+      <b>{ORG_ROLES[i]}</b>
+      {pad ? <SignPad onDone={put} onCancel={() => setPad(false)} /> : (
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {t.data ? <img data-zoom src={t.data} alt={`Tanda tangan ${ORG_ROLES[i]}`} /> : <div className="ck-nosig">Belum ada tanda tangan</div>}
+          <div className="acts" style={{ marginTop: 4 }}>
+            <button type="button" disabled={t.busy} onClick={() => setPad(true)}>✍️ Tanda tangan di layar</button>
+            <label className="hv-btn ghost">Unggah gambar<input className="hv-vh" type="file" accept="image/*" onChange={(e) => { void put(e.target.files?.[0]); e.target.value = ""; }} /></label>
+            {t.data && (del
+              ? <><button type="button" className="d" onClick={async () => { await t.clear(); setDel(false); toast("Tanda tangan dihapus"); }}>Ya, hapus</button><button type="button" onClick={() => setDel(false)}>Batal</button></>
+              : <button type="button" onClick={() => setDel(true)}>Hapus</button>)}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+async function toPng(im: HTMLImageElement): Promise<SigPng> {
+  const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight;
+  c.getContext("2d")!.drawImage(im, 0, 0);
+  const b = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
+  if (!b) throw new Error("Tanda tangan tidak bisa dibaca");
+  return { png: new Uint8Array(await b.arrayBuffer()), w: c.width, h: c.height };
+}
+
+export default function Organoleptik({ s, site, sync, toast }: Props) {
+  // Urutan tetap: Chef, HSE / Nutr., PIC / PJO-PM.
+  const sig: Sig[] = [useSyncedImg("/api/ttd", "ttd:org:", `${site}~0`, sync), useSyncedImg("/api/ttd", "ttd:org:", `${site}~1`, sync), useSyncedImg("/api/ttd", "ttd:org:", `${site}~2`, sync)];
+  const [busy, setBusy] = useState(""), [file, setFile] = useState<File | null>(null);
+  useEffect(() => setFile(null), [s.md, s.dt, sig[0].data, sig[1].data, sig[2].data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filled = ORG_MEALS.map(([m, label]) => [label, orgRows(s, m).filter((r) => r.skor).length] as const);
+  const make = async (kind: "xlsx" | "pdf") => {
+    setBusy(kind);
+    try {
+      const ims = sig.map((t) => t.img);
+      let f: File;
+      if (kind === "xlsx") {
+        const tpl = await (await fetch("/templates/organoleptik.xlsx")).arrayBuffer();
+        const sigs = await Promise.all(ims.map((im) => (im ? toPng(im) : null)));
+        f = new File([new Uint8Array(await orgXlsx(tpl, s, sigs))], `${orgName(s.dt)}.xlsx`, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      } else {
+        f = new File([new Uint8Array(await orgPdf(s, ims))], `${orgName(s.dt)}.pdf`, { type: "application/pdf" });
+      }
+      setFile(f); saveFile(f);
+      toast(`${kind === "xlsx" ? "Excel" : "PDF"} diunduh. Kalau tidak terbuka, ketuk "Buka / bagikan".`);
+    } catch (e) { toast("Gagal membuat file: " + (e instanceof Error ? e.message : "coba lagi")); } finally { setBusy(""); }
+  };
+  return (
+    <section aria-labelledby="org-h">
+      <h2 id="org-h">Form Organoleptic Test (Excel / PDF)</h2>
+      <p className="hint" style={{ marginTop: 4 }}>
+        Form DCS-CAT-SFM-006 untuk tanggal Info umum. Tiap waktu makan berisi menu nomor 2–5 Test Food dengan centang Rasa, Tampilan, dan Higiene.
+        Terisi: {filled.map(([l, n]) => `${l} ${n}/4`).join(" · ")}.
+      </p>
+      <details className="hv-cd">
+        <summary>Tanda tangan</summary>
+        <p className="hint" style={{ marginTop: 4 }}>
+          {sync ? "Tersimpan dan muncul di semua perangkat pada site yang sama, sampai dihapus di sini." : "Sinkron mati: tanda tangan hanya tersimpan di perangkat ini."}
+        </p>
+        <div className="ck-sign">{sig.map((t, i) => <Signer key={i} i={i} t={t} toast={toast} />)}</div>
+      </details>
+      <div className="acts">
+        <button type="button" className="p" disabled={!!busy} onClick={() => make("xlsx")}>{busy === "xlsx" ? "Membuat Excel…" : "Unduh Excel"}</button>
+        <button type="button" className="p" disabled={!!busy} onClick={() => make("pdf")}>{busy === "pdf" ? "Membuat PDF…" : "Unduh PDF"}</button>
+        {file && <button type="button" onClick={() => shareFile(file, toast)}>Buka / bagikan {file.name.endsWith(".pdf") ? "PDF" : "Excel"}</button>}
+      </div>
+    </section>
+  );
+}

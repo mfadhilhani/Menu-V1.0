@@ -397,13 +397,17 @@ export async function landscapeCard(p: SlotView, brand?: Brand | null, tpl = 0) 
   return c;
 }
 // Kolase kode warna: dua kartu ke samping, sisanya ke bawah. Mengembalikan false kalau tidak ada isi.
-export async function drawKolase(cv: HTMLCanvasElement, items: SlotView[], brand?: Brand | null, tpl = 0) {
+export async function drawKolase(cv: HTMLCanvasElement, items: SlotView[], brand?: Brand | null, tpl = 0, date = "") {
   const act = items.filter((p) => p.name.trim() || p.img);
   if (!act.length) return false;
   const cards: HTMLCanvasElement[] = [];
   for (const p of act) cards.push(await landscapeCard(p, brand, tpl));
-  const s = gridSheet(cards, 2, 24);
-  cv.width = s.width; cv.height = s.height; ctx2d(cv).drawImage(s, 0, 0);
+  const s = gridSheet(cards, 2, 24), top = date ? 96 : 0;   // tanggal di pita putih paling atas
+  cv.width = s.width; cv.height = s.height + top;
+  const X = ctx2d(cv);
+  X.fillStyle = "#fff"; X.fillRect(0, 0, cv.width, top);
+  X.drawImage(s, 0, top);
+  if (date) { X.fillStyle = "#40421A"; X.textAlign = "center"; X.textBaseline = "middle"; fit(X, date, (fs) => `bold ${fs}px ${AF}`, 54, cv.width - 48, 24, 2); X.fillText(date, cv.width / 2, top / 2 + 12); }
   return true;
 }
 
@@ -428,7 +432,7 @@ export function tvFrame(card: HTMLCanvasElement) {
 // Penutup: gambar "Selamat Menikmati" apa adanya. Ganti file di public/assets untuk mengubah desain.
 const SCRIPT = '"Ms Madi", "Snell Roundhand", "Brush Script MT", "Segoe Script", "Apple Chancery", cursive';
 const HEAVY = '"Archivo Black", "Arial Black", "Helvetica Neue", Arial, sans-serif';
-export async function tvCover(jenis: string, site: string, brand?: Brand | null) {
+export async function tvCover(jenis: string, site: string, brand?: Brand | null, date = "") {
   const [bg] = await Promise.all([
     loadSrc("/assets/video-sampul.jpg"),
     document.fonts.load(`400 200px "Ms Madi"`, jenis || "Menu").catch(() => {}),
@@ -449,6 +453,7 @@ export async function tvCover(jenis: string, site: string, brand?: Brand | null)
   X.fillStyle = "#40421A";
   fit(X, st, (fs) => `400 ${fs}px ${HEAVY}`, 150, 1700, 60, 6);
   X.fillText(st, TV_W / 2, 955);
+  if (date) { X.fillStyle = "#2A4744"; fit(X, date, (fs) => `700 ${fs}px ${AF}`, 58, 1500, 30, 2); X.fillText(date, TV_W / 2, 846); }
   return c;
 }
 export async function tvEnd(brand?: Brand | null) {
@@ -460,11 +465,11 @@ export async function tvEnd(brand?: Brand | null) {
   return c;
 }
 // Urutan video: sampul, kartu tiap menu (yang punya nama atau foto, sama seperti kolase), penutup.
-export async function tvFrames(items: SlotView[], info: { jenis: string; site: string }, brand?: Brand | null) {
+export async function tvFrames(items: SlotView[], info: { jenis: string; site: string; date?: string }, brand?: Brand | null) {
   const cards: HTMLCanvasElement[] = [];
   for (const p of items.filter((p) => p.name.trim() || p.img)) cards.push(tvFrame(await landscapeCard(p, brand)));
   if (!cards.length) return [];
-  return [await tvCover(info.jenis, info.site, brand), ...cards, await tvEnd(brand)];
+  return [await tvCover(info.jenis, info.site, brand, info.date), ...cards, await tvEnd(brand)];
 }
 
 // ---------- kolase foto ----------

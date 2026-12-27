@@ -462,7 +462,7 @@ export default function App() {
             </section>
               </>
             )}
-            {s.tab === "tf" && <TestFoodTab s={s} up={up} setList={setList} sync={sync} copy={copy} wa={wa} toast={toast} ns={ns} brand={brand} />}
+            {s.tab === "tf" && <TestFoodTab s={s} up={up} setList={setList} sync={sync} copy={copy} wa={wa} toast={toast} ns={ns} brand={brand} site={key || "bcp"} imgSync={prefs.sync && !!authed} />}
             {s.tab === "kal" && <KaloriTab s={s} up={up} setRows={setRows} setSlots={setSlots} sync={sync} copy={copy} wa={wa} toast={toast} ns={ns} brand={brand} confirm={setAsk} />}
             {s.tab === "gram" && <Gramasi s={s} setS={setS} syncOf={syncOf} ns={ns} toast={toast} confirm={setAsk} />}
             {s.tab === "his" && (

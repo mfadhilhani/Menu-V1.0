@@ -387,6 +387,8 @@ button.d{background:var(--dg);color:var(--card);border-color:var(--dg);font-weig
 .skor .s3.on{background:#a86a12}
 .skor .s2.on{background:#c05621}
 .skor .s1.on{background:#b3261e}
+.row.v2 .skor3{grid-column:3/5;display:grid;gap:5px}.row.v2 .skor3 .skor{grid-column:auto;grid-template-columns:64px repeat(5,1fr);align-items:center}
+.sk-l{font-size:12px;color:var(--mut)}.sk-avg{font-size:12px;color:var(--mut);text-align:right}
 .warn{font-size:13px;color:var(--dg);margin:8px 0 0}
 .fbtn.big{display:block;text-align:center;padding:12px;font-size:15px;font-weight:600;border-style:dashed;border-width:2px}
 .egroups{max-height:46vh;overflow:auto;-webkit-overflow-scrolling:touch}
@@ -650,3 +652,4 @@ details.hr .hm{align-self:end;padding-bottom:10px;font-size:12px;color:var(--mut
 .ck-signer label{display:block;font-size:12px;margin:6px 0 4px;color:var(--mut)}
 .ck-signer img,.ck-nosig{display:block;width:100%;height:80px;object-fit:contain;background:#fff;border-radius:8px;margin-top:6px}
 .ck-nosig{display:flex;align-items:center;justify-content:center;font-size:12px;color:#888;border:1px dashed var(--bd)}
+.org-pad{display:block;width:100%;aspect-ratio:600/220;background:#fff;border:1px dashed var(--bd);border-radius:8px;margin-top:6px;touch-action:none}

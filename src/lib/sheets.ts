@@ -92,6 +92,7 @@ const CHUNK = 45000, MAXC = 22; // kolom E sampai Z
 const KV_HEADER = ["site", "diubah_ms", "hari", "perangkat", "isi (jangan diubah manual)"];
 export const DRAFT_TAB = () => process.env.SHEET_DRAFT_TAB || "draf";
 export const LOGO_TAB = () => process.env.SHEET_LOGO_TAB || "logo";
+export const TTD_TAB = () => process.env.SHEET_TTD_TAB || "ttd";
 export type KvRow = { row: number; site: string; at: number; day: string; device: string; json: string };
 const kvTabs = new Map<string, string>(); // nama tab yang diminta -> nama tab sebenarnya di Sheet
 const krng = (tab: string, a: string) => encodeURIComponent(`${q(tab)}!${a}`);

@@ -1,12 +1,13 @@
 "use client";
 import type { Brand } from "@/lib/canvas";
 import KodeWarnaButton from "./KodeWarnaButton";
-import { cur, KS, lowScores, Origin, SKOR, skorOf, State, Sync, testFoodReport, TF } from "@/lib/report";
+import { ASPEK, avgOf, cur, KS, lowScores, Origin, SKOR, skorOf, State, Sync, testFoodReport, TF } from "@/lib/report";
 import { pad, uid } from "@/lib/text";
 import NameInput from "./NameInput";
 import { useSendGuard } from "./SendGuard";
 import { SortableList } from "./Sortable";
 import TfCollage from "./TfCollage";
+import Organoleptik from "./Organoleptik";
 
 type SetList = (fn: (l: TF[]) => TF[]) => void;
 export { uid } from "@/lib/text";
@@ -24,10 +25,16 @@ function Rows({ list, set, aria, sync, origin, fmt }: { list: TF[]; set: SetList
           {fmt === 1 && <input className="ket" value={r.k} placeholder="Ket." aria-label={`Keterangan ${i + 1}`} onChange={(e) => upd(r.id, { k: e.target.value })} />}
           <button type="button" className="x" aria-label={`Hapus baris ${i + 1}`} onClick={() => set((l) => l.filter((x) => x.id !== r.id))}>✕</button>
           {fmt === 2 && (
-            <div className="skor" role="radiogroup" aria-label={`Nilai ${r.n || aria + " " + (i + 1)}`}>
-              {SKOR.map(([n, label]) => (
-                <button key={n} type="button" role="radio" aria-checked={skorOf(r) === n} title={label} className={(skorOf(r) === n ? "on " : "") + "s" + n} onClick={() => upd(r.id, { sc: n })}>{n}</button>
+            <div className="skor3">
+              {ASPEK.map(([k, nama]) => (
+                <div key={k} className="skor" role="radiogroup" aria-label={`${nama} ${r.n || aria + " " + (i + 1)}`}>
+                  <span className="sk-l">{nama}</span>
+                  {SKOR.map(([n, label]) => (
+                    <button key={n} type="button" role="radio" aria-checked={skorOf(r, k) === n} title={label} className={(skorOf(r, k) === n ? "on " : "") + "s" + n} onClick={() => upd(r.id, { [k]: n })}>{n}</button>
+                  ))}
+                </div>
               ))}
+              <span className="sk-avg">Nilai di laporan (rata-rata): <b>{avgOf(r)}</b></span>
             </div>
           )}
         </div>
@@ -36,8 +43,9 @@ function Rows({ list, set, aria, sync, origin, fmt }: { list: TF[]; set: SetList
   );
 }
 
-type Props = { s: State; up: (p: Partial<State>) => void; setList: (k: "menu" | "snack" | "buah") => SetList; sync: Sync; copy: (t: string) => void; wa: (t: string) => void; toast: (m: string) => void; ns: string; brand: Brand | null };
-export default function TestFoodTab({ s, up, setList, sync, copy, wa, toast, ns, brand }: Props) {
+// site/imgSync: kunci site dan sinkron untuk tanda tangan Form Organoleptic.
+type Props = { s: State; up: (p: Partial<State>) => void; setList: (k: "menu" | "snack" | "buah") => SetList; sync: Sync; copy: (t: string) => void; wa: (t: string) => void; toast: (m: string) => void; ns: string; brand: Brand | null; site: string; imgSync: boolean };
+export default function TestFoodTab({ s, up, setList, sync, copy, wa, toast, ns, brand, site, imgSync }: Props) {
   const d = cur(s), fmt = s.tfFmt === 1 ? 1 : 2, guard = useSendGuard();
   const add = (k: "menu" | "snack" | "buah") => setList(k)((l) => [...l, { id: uid(), n: "", k: "Ok", sc: 5 }]);
   const text = testFoodReport(s);
@@ -56,7 +64,7 @@ export default function TestFoodTab({ s, up, setList, sync, copy, wa, toast, ns,
         </div>
         <div className="note">
           {fmt === 2
-            ? "Tiap menu diberi nilai 1-5 (bawaan 5 = Baik Sekali). Keterangan nilai ditulis otomatis di laporan."
+            ? "Tiap menu diberi nilai 1-5 untuk Rasa, Tampilan, dan Higiene (bawaan 5 = Baik Sekali). Laporan WhatsApp memakai rata-ratanya (dibulatkan); ketiganya masuk ke Form Organoleptic."
             : "Format sebelumnya: tiap menu diberi keterangan bebas (bawaan “Ok”)."}
           {" "}Nilai dan keterangan sama-sama tersimpan, jadi pindah format tidak menghapus isian.
         </div>
@@ -113,6 +121,7 @@ export default function TestFoodTab({ s, up, setList, sync, copy, wa, toast, ns,
         </div>
       </section>
       <TfCollage text={text} date={s.dt} toast={toast} ns={ns} meal={s.meal} />
+      {fmt === 2 && <Organoleptik s={s} site={site} sync={imgSync} toast={toast} />}
     </>
   );
 }

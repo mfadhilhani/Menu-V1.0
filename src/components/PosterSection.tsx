@@ -61,7 +61,7 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
     const t = setTimeout(async () => {
       try {
         if (poster.current) await drawPoster(poster.current, meal, views, brand, tpl, posterDate(s.dt));
-        const hk = !!kolase.current && (await drawKolase(kolase.current, views, brand, tplK));
+        const hk = !!kolase.current && (await drawKolase(kolase.current, views, brand, tplK, posterDate(s.dt)));
         setHasKolase(hk);
         // File kiriman disiapkan sekarang: menu bagikan HP harus dibuka langsung dari ketukan tombol Kirim.
         const r: typeof ready.current = {};
@@ -120,7 +120,7 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
   // Supaya tombol langsung memberi hasil, video sudah mulai dibuat diam-diam beberapa detik setelah isian/foto berhenti
   // berubah (job.gen = versi isian saat dibuat). Tombol tinggal memakai hasil itu, atau menunggu sisanya.
   const gen = useRef(0), job = useRef<{ gen: number; p: Promise<File>; ac: AbortController } | null>(null);
-  const buildVideo = async (views: SlotView[], meta: { jenis: string; site: string }, name: string, signal: AbortSignal): Promise<File> => {
+  const buildVideo = async (views: SlotView[], meta: { jenis: string; site: string; date: string }, name: string, signal: AbortSignal): Promise<File> => {
     // Kartu digambar 1920x1080 lalu dikecilkan ke ukuran video (720p): kiriman lebih kecil, server tidak perlu mengecilkan.
     const frames = (await tvFrames(views, meta, brand)).map((c) => {
       const d = document.createElement("canvas"); d.width = 1280; d.height = 720;
@@ -147,7 +147,7 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
     const g = gen.current;
     if (job.current?.gen !== g) {
       const ac = new AbortController();
-      const p = buildVideo(mkViews(), { jenis: s.jn, site: siteName(s) }, `video-menu-${meal.toLowerCase()}-${s.dt}.mp4`, ac.signal);
+      const p = buildVideo(mkViews(), { jenis: s.jn, site: siteName(s), date: posterDate(s.dt) }, `video-menu-${meal.toLowerCase()}-${s.dt}.mp4`, ac.signal);
       p.catch(() => {});                           // hasil latar yang gagal dicoba lagi saat tombol diketuk
       job.current = { gen: g, p, ac };
     }

@@ -103,15 +103,16 @@ export async function putDraft(site: string, d: { base: number; day: string; dev
 
 // Logo site (gambar kecil sebagai data URL), supaya logo yang diunggah di satu perangkat muncul di perangkat lain
 // pada site yang sama. data kosong = logo dihapus.
+// Tanda tangan Form Organoleptic memakai cara yang sama di tab "ttd" (kunci "<site>~<urutan>").
 export type Logo = { at: number; data: string };
-export async function getLogo(site: string): Promise<Logo | null> {
-  const { cur } = await kvGet(sheets.LOGO_TAB(), site);
+export async function getLogo(site: string, tab = sheets.LOGO_TAB()): Promise<Logo | null> {
+  const { cur } = await kvGet(tab, site);
   return cur ? { at: cur.at, data: cur.json === "-" ? "" : cur.json } : null;
 }
-export async function putLogo(site: string, data: string, device: string): Promise<Logo> {
-  const { row, cur } = await kvGet(sheets.LOGO_TAB(), site);
+export async function putLogo(site: string, data: string, device: string, tab = sheets.LOGO_TAB()): Promise<Logo> {
+  const { row, cur } = await kvGet(tab, site);
   const at = Math.max(Date.now(), (cur?.at ?? 0) + 1);
-  // Sel kosong tidak terbaca sebagai baris, jadi logo yang dihapus ditandai "-".
-  await kvPut(sheets.LOGO_TAB(), row, { site, at, day: "", device, json: data || "-" });
+  // Sel kosong tidak terbaca sebagai baris, jadi gambar yang dihapus ditandai "-".
+  await kvPut(tab, row, { site, at, day: "", device, json: data || "-" });
   return { at, data };
 }
