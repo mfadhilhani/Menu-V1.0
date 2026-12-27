@@ -1,8 +1,8 @@
 "use client";
 // Sinkronisasi gambar antar perangkat pada site yang sama. Gambar tetap disimpan di IndexedDB seperti biasa;
-// salinannya dikirim ke Vercel Blob lewat /api/img (nama file = hash isinya, dihapus otomatis 15 hari kemudian).
+// salinannya dikirim ke Supabase Storage lewat /api/img (nama file = hash isinya, dihapus otomatis 15 hari kemudian).
 // Daftar "kunci foto -> hash" ada di state.img pada draf yang sudah tersinkron (lihat useDraftSync), jadi perangkat lain
-// tahu foto mana yang harus diambil tanpa menanyakan Blob. Kalau sinkron mati atau server belum punya BLOB_READ_WRITE_TOKEN,
+// tahu foto mana yang harus diambil tanpa menanyakan server. Kalau sinkron mati atau server belum punya kunci Supabase,
 // semuanya diam dan gambar tetap hanya di perangkat ini.
 import { idbDel, idbGet, idbKeys, idbSet } from "./idb";
 import { decode, encode, ImgMap, ImgRef, isSyncKey, validRef } from "./imgref";
@@ -110,9 +110,16 @@ async function fetchImg(h: string): Promise<File | null> {
   } catch { return null; }
 }
 
+// Naikkan GEN saat tempat simpan di server diganti (kosong lagi): catatan "sudah sama dengan server" di perangkat ini
+// dibuang, lalu foto yang masih dipegang perangkat ini diunggah ulang lewat heal(). v2 = pindah dari Vercel Blob ke Supabase.
+const GEN = "2", GKEY = "tfm2_imggen";
 async function seed() {
   if (seeded) return;
   seeded = true;
+  if (localStorage.getItem(GKEY) !== GEN) {
+    await Promise.all((await idbKeys(REF)).map((k) => idbDel(k)));
+    localStorage.setItem(GKEY, GEN);
+  }
   for (const k of await idbKeys(REF)) {
     try { for (const h of JSON.parse((await idbGet<string>(k)) || "0")[0]) sent.add(h); } catch { /* "0" atau rusak */ }
   }
@@ -131,7 +138,8 @@ async function applyOnce(img: ImgMap) {
     }
     if (!validRef(ref) || have === sig(ref)) continue;
     const files = await Promise.all(ref.f.map(fetchImg));
-    if (files.some((x) => !x) || bound !== b) continue; // belum ada, sudah kedaluwarsa, atau offline: dicoba lagi nanti
+    if (files.some((x) => !x)) { if (bound === b) await heal(key, ref); continue; } // belum ada, kedaluwarsa, atau offline: dicoba lagi nanti
+    if (bound !== b) continue;
     await idbSet(key, decode(key, files as File[], ref.m));
     await idbSet(REF + key, sig(ref));
     ref.f.forEach((h) => sent.add(h));
@@ -143,6 +151,16 @@ async function applyOnce(img: ImgMap) {
     const v = await idbGet<unknown>(k);
     if (v) await pushImg(k, v);
   }
+}
+
+// Server tidak punya foto sebuah kunci, padahal perangkat ini memegang isi yang persis sama: unggah ulang.
+async function heal(key: string, ref: ImgRef) {
+  const v = await idbGet<unknown>(key), e = v ? encode(v) : null;
+  if (!e) return;
+  const blobs = await Promise.all(e.blobs.map(fit));
+  const f = await Promise.all(blobs.map(hashOf));
+  if (sig({ f, m: e.metas }) !== sig(ref)) return;   // isi di sini berbeda (lebih lama/baru): jangan sentuh
+  if ((await Promise.all(blobs.map((x, i) => upload(f[i], x)))).every(Boolean)) await idbSet(REF + key, sig(ref));
 }
 
 // Panggil setiap state.img berubah (dari draf server atau dari perangkat ini).

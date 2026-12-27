@@ -6,14 +6,14 @@ import { clean, num } from "@/lib/text";
 const fail = (e: unknown) => NextResponse.json({ error: e instanceof Error ? e.message : "Kesalahan server" }, { status: 500 });
 
 export async function GET(req: NextRequest) {
-  const d = guard(req);
+  const d = await guard(req);
   if (d) return d;
   try {
     return NextResponse.json({ foods: await listFoods(req.nextUrl.searchParams.get("fresh") === "1"), mock: isMock() });
   } catch (e) { return fail(e); }
 }
 export async function PATCH(req: NextRequest) {
-  const d = guard(req);
+  const d = await guard(req);
   if (d) return d;
   try {
     const b = await req.json();
@@ -28,7 +28,7 @@ export async function PATCH(req: NextRequest) {
   } catch (e) { return fail(e); }
 }
 export async function DELETE(req: NextRequest) {
-  const d = guard(req);
+  const d = await guard(req);
   if (d) return d;
   try {
     const ok = await deleteFood(req.nextUrl.searchParams.get("key") || "");

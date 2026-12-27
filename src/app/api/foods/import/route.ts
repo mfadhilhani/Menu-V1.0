@@ -7,7 +7,7 @@ export const maxDuration = 60;
 
 // Impor cadangan lama (tanpa AI): hanya menambah makanan yang belum ada.
 export async function POST(req: NextRequest) {
-  const d = guard(req);
+  const d = await guard(req);
   if (d) return d;
   try {
     const { items } = (await req.json()) as { items?: { n?: string; k?: number | string; d?: string; i?: string }[] };

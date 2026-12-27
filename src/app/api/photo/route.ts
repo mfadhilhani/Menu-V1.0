@@ -10,7 +10,7 @@ const keyOf = (req: NextRequest) => norm(req.nextUrl.searchParams.get("key") || 
 
 // GET ?info=1 -> { enabled }. GET ?key=<nama> -> JPEG, atau 404 kalau belum ada.
 export async function GET(req: NextRequest) {
-  const d = guard(req);
+  const d = await guard(req);
   if (d) return d;
   if (req.nextUrl.searchParams.get("info")) return NextResponse.json({ enabled: photoEnabled() });
   const key = keyOf(req);
@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
 
 // PUT ?key=<nama>, isi = file JPEG (sudah dikecilkan di browser).
 export async function PUT(req: NextRequest) {
-  const d = guard(req);
+  const d = await guard(req);
   if (d) return d;
   if (!photoEnabled()) return NextResponse.json({ error: "Simpanan foto di server belum diaktifkan (PHOTO_DIR)" }, { status: 501 });
   const key = keyOf(req);
@@ -40,7 +40,7 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const d = guard(req);
+  const d = await guard(req);
   if (d) return d;
   if (!photoEnabled()) return NextResponse.json({ ok: true });
   const key = keyOf(req);

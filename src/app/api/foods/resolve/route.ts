@@ -8,7 +8,7 @@ export const maxDuration = 30;
 
 // Alur: cocok persis -> found | mirip -> similar (klien menanyakan) | baru -> Gemini lalu tulis ke Sheet -> created
 export async function POST(req: NextRequest) {
-  const d = guard(req);
+  const d = await guard(req);
   if (d) return d;
   const { name, forceNew } = (await req.json().catch(() => ({}))) as { name?: string; forceNew?: boolean };
   const nm = clean(String(name || ""));

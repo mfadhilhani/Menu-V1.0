@@ -655,3 +655,8 @@ details.hr .hm{align-self:end;padding-bottom:10px;font-size:12px;color:var(--mut
 .org-pad{display:block;width:100%;aspect-ratio:600/220;background:#fff;border:1px dashed var(--bd);border-radius:8px;margin-top:6px;touch-action:none}
 
 .org-pv{margin-top:10px;padding:10px;background:#5b6270;border-radius:10px}.org-pv img{display:block;width:100%;height:auto;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.45)}.org-pv .hint{color:#eef0f3;margin:8px 0 0}
+.akunbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:8px;font-size:.92rem}
+.akunbar>span:first-child{margin-right:auto}
+.adm-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--bd)}
+.adm-acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.adm-acts select{width:auto;min-width:120px}

@@ -10,13 +10,15 @@ import { bindDocSync } from "@/lib/docsync";
 import { applyRemote, bindImgSync } from "@/lib/imgsync";
 import { setPhotoServer } from "@/lib/photolib";
 import { DEFAULT_SITE, emptyFields, isDefaultSite, KR, KS, MealData, MealKey, siteKey, siteName, Slot, State, Sync, synced, TF } from "@/lib/report";
-import { dateParts, mealByHour, norm, pad, workDay } from "@/lib/text";
+import { dateParts, mealByHour, norm, pad, siteKeyOf, workDay } from "@/lib/text";
 import { addDays, KEEP, switchDay } from "@/lib/days";
 import ComboInput from "./ComboInput";
 import Confirm, { Ask } from "./Confirm";
 import { useFoods } from "./FoodsContext";
 import KaloriTab from "./KaloriTab";
 import Login from "./Login";
+import AdminPanel from "./AdminPanel";
+import AkunBar from "./AkunBar";
 import Tour, { TOUR_KEY } from "./Tour";
 import Zoom from "./Zoom";
 import { SendGuard } from "./SendGuard";
@@ -50,14 +52,13 @@ const CHIPS: Record<string, Chip[]> = {
 const HARIAN_TABS: Tab[] = ["har", "trm", "scn", "lap"];
 
 export default function App() {
-  const { authed, mock, loadError, reload, foods } = useFoods();
+  const { authed, mock, loadError, reload, foods, me, logout, refreshMe } = useFoods();
+  const [adm, setAdm] = useState(false);   // panel admin terbuka
   const [s, setS] = useState<State>(() => initState(DEFAULT_SITE, ""));
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
   const [loaded, setLoaded] = useState(false);
   const [msg, setMsg] = useState("");
   const [ask, setAsk] = useState<Ask | null>(null);
-  const [adding, setAdding] = useState(false);   // sedang mengetik nama site baru
-  const [newSite, setNewSite] = useState("");
   const [hSub, setHSubRaw] = useState<HarianSub>("dsb");   // bagian yang dibuka di tab Harian
   const lastTab = useRef<Record<string, Tab>>({});       // tab terakhir yang dibuka di tiap kelompok
   const setHSub = useCallback((x: HarianSub) => { setHSubRaw(x); saveSub(x); }, []);
@@ -76,7 +77,6 @@ export default function App() {
     setPhotoServer(p.sync);
     setPrefs(p);
     setS(d.state);
-    setAdding(p.site === "__x" && !p.sxi.trim());
     setHSubRaw(loadSub());
     setLoaded(true);
   }, []);
@@ -166,20 +166,14 @@ export default function App() {
     meta.current = d.meta;
     setS(() => d.state);
   }, [flush]);
-  const applyNewSite = () => {
-    const v = newSite.replace(/\s+/g, " ").trim();
-    if (v.length < 2) { toast("Ketik nama site dulu (minimal 2 huruf)"); return; }
-    setAdding(false); setNewSite("");
-    if (norm(v) === norm(DEFAULT_SITE)) { switchSite(DEFAULT_SITE, ""); return; }
-    setPrefs((p) => (p.sites.some((x) => norm(x) === norm(v)) ? p : { ...p, sites: [...p.sites, v].slice(-20) }));
-    switchSite("__x", v);
-    toast(`Site ${v} dipakai`);
-  };
-  const forgetSite = () => setAsk({
-    title: `Hapus site ${name} dari daftar?`,
-    body: <p>Site ini hilang dari pilihan di perangkat ini dan kamu kembali ke site {DEFAULT_SITE}. Isian dan logo yang sudah tersinkron tetap ada di server.</p>,
-    actions: [{ label: "Ya, hapus dari daftar", kind: "d", run: () => { setPrefs((p) => ({ ...p, sites: p.sites.filter((x) => norm(x) !== norm(name)) })); switchSite(DEFAULT_SITE, ""); } }],
-  });
+  // Site mengikuti akun: akun biasa selalu di site-nya; admin boleh memilih site aktif mana pun (bawaan BCP).
+  const mySites = useMemo(() => (me ? (me.admin ? me.sites ?? [me.site] : [me.site]) : []), [me]);
+  const toSite = useCallback((x: { id: string; nama: string }) => (x.id === siteKeyOf(DEFAULT_SITE) ? switchSite(DEFAULT_SITE, "") : switchSite("__x", x.nama)), [switchSite]);
+  useEffect(() => {
+    if (!loaded || !me || mySites.some((x) => x.id === key)) return;
+    const t = mySites.find((x) => x.id === siteKeyOf(DEFAULT_SITE)) ?? mySites[0];
+    if (t) toSite(t);
+  }, [loaded, me, mySites, key, toSite]);
   const setSync = (on: boolean, discardLocal = false) => {
     if (!on) flush();
     if (on && discardLocal) {
@@ -267,8 +261,8 @@ export default function App() {
       return ch ? { ...x, md } : x;
     });
   }, [loaded, foods, key, s.md, autoSet]);
-  // Laporan Safety Daily Report DPS khusus Site BCP: kalau site diganti dari BCP, keluar dari tab Laporan.
-  useEffect(() => { if (loaded && !bcp && s.tab === "lap") up({ tab: "tf" }); }, [loaded, bcp, s.tab, up]);
+  // Site selain BCP hanya punya Test Food (menu lain dibuka per site kalau nanti diminta).
+  useEffect(() => { if (loaded && !bcp && s.tab !== "tf") up({ tab: "tf" }); }, [loaded, bcp, s.tab, up]);
   const copy = useCallback(async (t: string) => { try { await navigator.clipboard.writeText(t); toast("Teks disalin"); } catch { toast("Gagal menyalin, salin manual"); } }, [toast]);
   const wa = useCallback((t: string) => { window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank", "noopener"); }, []);
 
@@ -298,12 +292,6 @@ export default function App() {
   const chips = CHIPS[grp.id];
   const p = dateParts(s.dt, true);
   const summary = `${s.meal} · ${p.hari}, ${pad(p.d)} ${p.m.slice(0, 3)} · Site ${name} · ${s.jn.trim() || "-"}`;
-  const siteVal = adding ? "__new" : s.site === "__x" ? "x:" + s.sxi : DEFAULT_SITE;
-  const pickSite = (v: string) => {
-    if (v === "__new") { setAdding(true); return; }
-    setAdding(false);
-    if (v === DEFAULT_SITE) switchSite(DEFAULT_SITE, ""); else switchSite("__x", v.slice(2));
-  };
   // Sebelum mengirim dari Test Food / Menu & Kalori: tampilkan kolom yang masih kosong supaya tidak terlupa.
   const guard = (run: () => void) => {
     const miss = s.tab === "tf" || s.tab === "kal" ? emptyFields(s, s.tab) : [];
@@ -315,7 +303,6 @@ export default function App() {
       cancel: "Isi dulu",
     });
   };
-  const customSites = [...prefs.sites, ...(s.site === "__x" && s.sxi && !prefs.sites.some((x) => norm(x) === norm(s.sxi)) ? [s.sxi] : [])];
 
   return (
     <SendGuard.Provider value={guard}>
@@ -328,9 +315,10 @@ export default function App() {
             {authed && <button type="button" className="helpb" aria-label="Cara pakai" onClick={() => setPrefs((x) => ({ ...x, help: !x.help }))}>?</button>}
           </div>
           <p className="sub">Test food, menu kalori, poster, dan data makanan dalam satu tempat.</p>
+          {authed && me && <AkunBar me={me} adm={adm} setAdm={setAdm} logout={logout} refreshMe={refreshMe} toast={toast} />}
           {authed && (
             <nav className="tabs" aria-label="Halaman">
-              {GROUPS.filter((g) => g.id !== "lap" || bcp).map((g) => {
+              {GROUPS.filter((g) => bcp || g.id === "menu").map((g) => {
                 const on = g.tabs.includes(s.tab);
                 return (
                   <button key={g.id} type="button" className={"tb" + (on ? " on" : "")} aria-current={on ? "page" : undefined} onClick={() => { up({ tab: on ? s.tab : lastTab.current[g.id] ?? g.tabs[0] }); window.scrollTo({ top: 0 }); }}>
@@ -353,11 +341,12 @@ export default function App() {
           </section>
         )}
         {authed === false && <Login />}
+        {authed && adm && me?.admin && <AdminPanel toast={toast} confirm={setAsk} onChange={refreshMe} />}
         {authed && (
-          <>
+          <div hidden={adm}>
             {chips && (
               <div className="subnav" role="tablist" aria-label={grp.label}>
-                {chips.map((c) => {
+                {chips.filter((c) => bcp || c.tab === "tf").map((c) => {
                   const on = s.tab === c.tab && (!c.sub || hSub === c.sub);
                   return <button key={c.label} type="button" role="tab" aria-selected={on} className={on ? "on" : ""} onClick={() => { if (c.sub) setHSub(c.sub); up({ tab: c.tab }); window.scrollTo({ top: 0 }); }}>{c.label}</button>;
                 })}
@@ -426,24 +415,14 @@ export default function App() {
                   )}
                   <div className="g1">
                     <label htmlFor="site">Site</label>
-                    <select id="site" value={siteVal} onChange={(e) => pickSite(e.target.value)}>
-                      <option value={DEFAULT_SITE}>{DEFAULT_SITE}</option>
-                      {customSites.map((x) => <option key={x} value={"x:" + x}>{x}</option>)}
-                      <option value="__new">Lainnya… (ketik nama site)</option>
-                    </select>
+                    {me?.admin
+                      ? <select id="site" value={key} onChange={(e) => { const t = mySites.find((x) => x.id === e.target.value); if (t) toSite(t); }}>
+                          {mySites.map((x) => <option key={x.id} value={x.id}>{x.nama}</option>)}
+                        </select>
+                      : <input id="site" value={name} readOnly />}
+                    <div className="note">{me?.admin ? "Admin bisa membuka semua site aktif." : "Site mengikuti akun. Untuk pindah site, pakai tombol “Pindah site” di atas."}</div>
                   </div>
-                  {adding && (
-                    <div className="sitebox">
-                      <label htmlFor="sxi">Nama site</label>
-                      <div className="inl">
-                        <input id="sxi" value={newSite} placeholder="mis. KM 35" maxLength={40} enterKeyHint="done" autoCapitalize="characters"
-                          onChange={(e) => setNewSite(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyNewSite(); } }} />
-                        <button type="button" className="p" onClick={applyNewSite}>Pakai</button>
-                      </div>
-                      <div className="note">Tiap site punya isian sendiri dan hanya tersinkron dengan perangkat lain yang memilih site yang sama (nama harus sama; huruf besar kecil tidak dibedakan).</div>
-                    </div>
-                  )}
-                  {!adding && !bcp && (
+                  {!bcp && (
                     <div className="sitebox">
                       <div className="note" style={{ marginTop: 0 }}>Poster, kolase kode warna, dan video memakai tulisan <b>Site {name}</b>. Logo DH tidak dipasang; unggah logo site ini kalau ada.</div>
                       <div className="logorow">
@@ -457,7 +436,6 @@ export default function App() {
                         </div>
                       </div>
                       <div className="note">PNG atau JPG. Paling rapi kalau latarnya putih atau transparan.{prefs.sync ? " Logo ikut tersinkron ke perangkat lain di site ini." : ""}</div>
-                      <button type="button" className="lnkb" onClick={forgetSite}>Hapus site ini dari daftar</button>
                     </div>
                   )}
                 </div>
@@ -481,7 +459,7 @@ export default function App() {
             {bcp && <div hidden={s.tab !== "lap"}><LaporanTab toast={toast} ns={ns} go={(x) => { setHSub(x); up({ tab: "har" }); window.scrollTo({ top: 0 }); }} /></div>}
             <div hidden={s.tab !== "trm"}><TerimaTab toast={toast} syncSite={key || "bcp"} sync={prefs.sync && !!authed} /></div>
             <div hidden={s.tab !== "scn"}><ScanTab toast={toast} openForm={(id) => { setHSub(id); up({ tab: "har" }); window.scrollTo({ top: 0 }); }} /></div>
-          </>
+          </div>
         )}
       </main>
       <div id="toast" className={msg ? "on" : ""} role="status">{msg}</div>

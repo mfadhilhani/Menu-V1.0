@@ -7,7 +7,7 @@ export const maxDuration = 60;
 
 // Terima gambar kartu (multipart: frames[] + sec), kembalikan MP4 untuk TV.
 export async function POST(req: NextRequest) {
-  const d = guard(req);
+  const d = await guard(req);
   if (d) return d;
   const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
   let fd: FormData;
