@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSyncedImg } from "@/lib/logo";
 import { ORG_MEALS, ORG_ROLES, orgName, orgRows, orgXlsx, sigInk, type SigPng } from "@/lib/organoleptik";
-import { orgPdf } from "@/lib/organoleptikPdf";
+import { orgPage, orgPdf } from "@/lib/organoleptikPdf";
 import type { State } from "@/lib/report";
 import { saveFile, shareFile } from "@/lib/share";
 
@@ -102,12 +102,21 @@ export default function Organoleptik({ s, site, sync, toast }: Props) {
   // Urutan tetap: Chef, HSE / Nutr., PIC / PJO-PM.
   const sig: Sig[] = [useSyncedImg("/api/ttd", "ttd:org:", `${site}~0`, sync), useSyncedImg("/api/ttd", "ttd:org:", `${site}~1`, sync), useSyncedImg("/api/ttd", "ttd:org:", `${site}~2`, sync)];
   const [busy, setBusy] = useState(""), [file, setFile] = useState<File | null>(null);
+  const [pvOn, setPvOn] = useState(false), [pv, setPv] = useState("");
+  const trimmed = () => sig.map((t) => (t.img ? trimSig(t.img, t.img.naturalWidth, t.img.naturalHeight) : null));
   useEffect(() => setFile(null), [s.md, s.dt, sig[0].data, sig[1].data, sig[2].data]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Pratinjau cetak: lembar yang sama dengan PDF, digambar ulang (jeda 0,4 dtk) tiap isian atau tanda tangan berubah.
+  useEffect(() => {
+    if (!pvOn) return;
+    let dead = false;
+    const id = setTimeout(async () => { const c = await orgPage(s, trimmed(), 1.6); if (!dead) setPv(c.toDataURL("image/jpeg", 0.85)); }, 400);
+    return () => { dead = true; clearTimeout(id); };
+  }, [pvOn, s.md, s.dt, sig[0].data, sig[1].data, sig[2].data]); // eslint-disable-line react-hooks/exhaustive-deps
   const filled = ORG_MEALS.map(([m, label]) => [label, orgRows(s, m).filter((r) => r.skor).length] as const);
   const make = async (kind: "xlsx" | "pdf") => {
     setBusy(kind);
     try {
-      const ims = sig.map((t) => (t.img ? trimSig(t.img, t.img.naturalWidth, t.img.naturalHeight) : null));
+      const ims = trimmed();
       let f: File;
       if (kind === "xlsx") {
         const tpl = await (await fetch("/templates/organoleptik.xlsx")).arrayBuffer();
@@ -138,8 +147,16 @@ export default function Organoleptik({ s, site, sync, toast }: Props) {
       <div className="acts">
         <button type="button" className="p" disabled={!!busy} onClick={() => make("xlsx")}>{busy === "xlsx" ? "Membuat Excel…" : "Unduh Excel"}</button>
         <button type="button" className="p" disabled={!!busy} onClick={() => make("pdf")}>{busy === "pdf" ? "Membuat PDF…" : "Unduh PDF"}</button>
+        <button type="button" aria-expanded={pvOn} onClick={() => setPvOn((v) => !v)}>{pvOn ? "Tutup pratinjau" : "👁️ Pratinjau cetak"}</button>
         {file && <button type="button" onClick={() => shareFile(file, toast)}>Buka / bagikan {file.name.endsWith(".pdf") ? "PDF" : "Excel"}</button>}
       </div>
+      {pvOn && (
+        <div className="org-pv">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {pv ? <img data-zoom src={pv} alt={`Pratinjau ${orgName(s.dt)}, A4 mendatar`} /> : <p className="hint">Menyiapkan pratinjau…</p>}
+          <p className="hint">Tampilan cetak A4 mendatar, sama dengan PDF. Ketuk gambar untuk memperbesar.</p>
+        </div>
+      )}
     </section>
   );
 }

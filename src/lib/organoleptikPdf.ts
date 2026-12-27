@@ -19,8 +19,9 @@ const cw = (c: number, n = 1) => cx(c + n) - cx(c);
 const SERIF = "Cambria, Caladea, Georgia, serif", SANS = "Tahoma, Verdana, Arial, sans-serif";
 const TAN = "#C4BD97", GRAY = "#D9D9D9";
 
-export async function orgPdf(s: State, sigs: (Img | null)[]): Promise<Uint8Array> {
-  const c = document.createElement("canvas");
+// Halaman form sebagai kanvas (dipakai untuk PDF dan pratinjau cetak). k = piksel per poin.
+export async function orgPage(s: State, sigs: (Img | null)[], k = K): Promise<HTMLCanvasElement> {
+  const K = k, c = document.createElement("canvas");
   c.width = Math.round(PW * K); c.height = Math.round(PH * K);
   const x = c.getContext("2d")!; x.scale(K, K);
   x.fillStyle = "#fff"; x.fillRect(0, 0, PW, PH);
@@ -87,16 +88,21 @@ export async function orgPdf(s: State, sigs: (Img | null)[]): Promise<Uint8Array
   ([[1, "1= sangat kurang"], [2, "2 = kurang"], [4, "3 = cukup"], [6, "4 = baik"], [8, "5 = baik sekali"]] as [number, string][])
     .forEach(([k, t], i) => text(t, i ? cx(k) + 4 : cx(1) + cw(1) / 2, mid(28), f(9, SANS), i ? "left" : "center"));
 
-  // Tanda tangan: label di baris 30, gambar di baris 31-33, jabatan di baris 34; semuanya di tengah blok B-I, J-R, S.
+  // Tanda tangan: label di baris 30, gambar di baris 31-33, jabatan di baris 34; rata kiri di kolom B, J, S seperti template.
   const BX = [[cx(0), cx(8)], [cx(8), cx(17)], [cx(17), cx(18)]], top = ry(31), ih = ry(34) - top - 6 * S;
-  ["Dicek Oleh;", "Verifikasi Oleh;", "Disetujui Oleh;"].forEach((t, i) => text(t, (BX[i][0] + BX[i][1]) / 2, mid(30), f(10, SANS), "center"));
+  ["Dicek Oleh;", "Verifikasi Oleh;", "Disetujui Oleh;"].forEach((t, i) => text(t, BX[i][0], mid(30), f(10, SANS)));
   ORG_ROLES.forEach((t, i) => {
-    const [a, b] = BX[i], m = (a + b) / 2;
-    text(t, m, mid(34), f(10, SANS), "center");
+    const [a, b] = BX[i];
+    text(t, a, mid(34), f(10, SANS));
     const im = sigs[i];
-    if (im) { const k = Math.min(Math.min(180 * S, b - a - 10 * S) / im.width, ih / im.height), w = im.width * k, h = im.height * k; x.drawImage(im, m - w / 2, top + (ry(34) - top - h) / 2, w, h); }
+    if (im) { const k = Math.min(Math.min(180 * S, b - a - 10 * S) / im.width, ih / im.height), w = im.width * k, h = im.height * k; x.drawImage(im, a + 2 * S, top + (ry(34) - top - h) / 2, w, h); }
   });
 
+  return c;
+}
+
+export async function orgPdf(s: State, sigs: (Img | null)[]): Promise<Uint8Array> {
+  const c = await orgPage(s, sigs);
   const b = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.9));
   if (!b) throw new Error("Halaman gagal digambar");
   return makePdf([{ jpg: new Uint8Array(await b.arrayBuffer()), w: c.width, h: c.height }], PW, PH);

@@ -68,15 +68,15 @@ export function sigInk(px: Uint8ClampedArray, w: number, h: number): [number, nu
 
 export type SigPng = { png: Uint8Array; w: number; h: number };
 const EMU = 12700; // per poin
-// Tanda tangan di baris 31-33 (3 x 22 pt), di tengah blok kolom B-I, J-R, S (blok yang sama dengan
-// "Dicek/Verifikasi/Disetujui Oleh" dan jabatan, yang rata tengah di template).
+// Tanda tangan di baris 31-33 (3 x 22 pt), mulai sejajar tulisan "Dicek/Verifikasi/Disetujui Oleh" dan jabatan
+// (rata kiri di kolom B, J, S seperti template), di tengah tinggi barisnya.
 const COL_PT = [1.5, 18, 147.75, ...Array(15).fill(32.25), 147];   // kolom A-S template (poin)
 const SIG_BLOCK = [[1, 9], [9, 18], [18, 19]], SIG_ROWS_H = 66, SIG_H = 60, SIG_W = 180;
 const colX = (c: number) => COL_PT.slice(0, c).reduce((a, b) => a + b, 0);
 export function sigPlace(i: number, w: number, h: number) {
   const [a, b] = SIG_BLOCK[i], bw = colX(b) - colX(a);
   const k = Math.min(Math.min(SIG_W, bw - 10) / w, SIG_H / h), pw = w * k, ph = h * k;
-  const left = colX(a) + (bw - pw) / 2;
+  const left = colX(a) + 2;
   let col = a; while (col + 1 < b && colX(col + 1) <= left) col++;
   return { col, colOff: left - colX(col), rowOff: (SIG_ROWS_H - ph) / 2, w: pw, h: ph };
 }
