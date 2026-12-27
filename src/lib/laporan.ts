@@ -68,6 +68,10 @@ export function rekapWindow(rekap: Rekap, date: string, max = 31): RekapRow[] {
   const day = Number(date.slice(8, 10)) || 1, last = Math.min(Math.max(day, 7), daysInMonth(date));
   return rekapRows(rekap, date, last).slice(Math.max(0, last - max));
 }
+// Baris tabel Summary Briefing di slide 3: hanya tanggal yang sudah terisi (bulan laporan, sampai tanggal laporan),
+// paling banyak 7 terbaru.
+export const rekapSlide = (rekap: Rekap, date: string, max = 7): RekapRow[] =>
+  rekapRows(rekap, date, Number(date.slice(8, 10)) || 1).filter((r) => r.jml.trim() || r.bahas.trim() || r.hasil.trim()).slice(-max);
 // Briefing yang sudah punya jumlah peserta dicatat ke rekap: pembahasan = materi terakhir, hasil = review kerja.
 export function briefToRekap(b: { date: string; jml: string; materi: string[]; rev: string }): [string, RekapIsi] | null {
   if (!b.jml.trim() || !b.materi.length) return null;

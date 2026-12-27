@@ -68,11 +68,21 @@ export function sigInk(px: Uint8ClampedArray, w: number, h: number): [number, nu
 
 export type SigPng = { png: Uint8Array; w: number; h: number };
 const EMU = 12700; // per poin
-// Tanda tangan di baris 31-33, kolom B, J, S (di antara "Dicek/Verifikasi/Disetujui Oleh" dan jabatan).
-const SIG_COL = [1, 9, 18], SIG_H = 44, SIG_W = 140; // baris 31-33 setinggi 3 x 16 pt
+// Tanda tangan di baris 31-33 (3 x 22 pt), di tengah blok kolom B-I, J-R, S (blok yang sama dengan
+// "Dicek/Verifikasi/Disetujui Oleh" dan jabatan, yang rata tengah di template).
+const COL_PT = [1.5, 18, 147.75, ...Array(15).fill(32.25), 147];   // kolom A-S template (poin)
+const SIG_BLOCK = [[1, 9], [9, 18], [18, 19]], SIG_ROWS_H = 66, SIG_H = 60, SIG_W = 180;
+const colX = (c: number) => COL_PT.slice(0, c).reduce((a, b) => a + b, 0);
+export function sigPlace(i: number, w: number, h: number) {
+  const [a, b] = SIG_BLOCK[i], bw = colX(b) - colX(a);
+  const k = Math.min(Math.min(SIG_W, bw - 10) / w, SIG_H / h), pw = w * k, ph = h * k;
+  const left = colX(a) + (bw - pw) / 2;
+  let col = a; while (col + 1 < b && colX(col + 1) <= left) col++;
+  return { col, colOff: left - colX(col), rowOff: (SIG_ROWS_H - ph) / 2, w: pw, h: ph };
+}
 const anchor = (i: number, s: SigPng, rid: string) => {
-  const k = Math.min(SIG_W / s.w, SIG_H / s.h), cx = Math.round(s.w * k * EMU), cy = Math.round(s.h * k * EMU);
-  return `<xdr:oneCellAnchor><xdr:from><xdr:col>${SIG_COL[i]}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>30</xdr:row><xdr:rowOff>${2 * EMU}</xdr:rowOff></xdr:from><xdr:ext cx="${cx}" cy="${cy}"/>`
+  const p = sigPlace(i, s.w, s.h), cx = Math.round(p.w * EMU), cy = Math.round(p.h * EMU);
+  return `<xdr:oneCellAnchor><xdr:from><xdr:col>${p.col}</xdr:col><xdr:colOff>${Math.round(p.colOff * EMU)}</xdr:colOff><xdr:row>30</xdr:row><xdr:rowOff>${Math.round(p.rowOff * EMU)}</xdr:rowOff></xdr:from><xdr:ext cx="${cx}" cy="${cy}"/>`
     + `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${9001 + i}" name="TTD ${ORG_ROLES[i]}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>`
     + `<xdr:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>`
     + `<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`;

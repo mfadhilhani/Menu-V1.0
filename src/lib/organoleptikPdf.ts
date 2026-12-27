@@ -6,12 +6,12 @@ import { ORG_MEALS, ORG_ROLES, orgDate, orgRows } from "./organoleptik";
 import { makePdf } from "./pdf";
 import type { State } from "./report";
 
-type Img = ImageBitmap | HTMLImageElement;
+type Img = ImageBitmap | HTMLImageElement | HTMLCanvasElement;
 const PW = 841.89, PH = 595.28, K = 3;                       // halaman dalam poin; K = piksel per poin
 const COLW = [18, 147.8, ...Array(15).fill(32.2), 147];      // kolom B, C, D-R, S (template, poin)
 const S = 770 / COLW.reduce((a, b) => a + b, 0), L = (PW - 770) / 2, TOP = 86;
 // Tinggi baris 2-34 template (poin). Baris 6/11/16/21 = judul waktu makan, 7-10/12-15/17-20/22-25 = menu.
-const ROWH: Record<number, number> = { 2: 16.5, 3: 17.2, 4: 13.5, 5: 16.5, 6: 15, 11: 15, 16: 15, 21: 15, 26: 12.8, 27: 11.2, 28: 11.2, 29: 12.8, 30: 12.8, 31: 16, 32: 16, 33: 16, 34: 12.8 };
+const ROWH: Record<number, number> = { 2: 16.5, 3: 17.2, 4: 13.5, 5: 16.5, 6: 15, 11: 15, 16: 15, 21: 15, 26: 12.8, 27: 11.2, 28: 11.2, 29: 12.8, 30: 12.8, 31: 22, 32: 22, 33: 22, 34: 12.8 };
 const rh = (r: number) => (ROWH[r] ?? 12) * S;
 const ry = (r: number) => { let y = TOP; for (let i = 2; i < r; i++) y += rh(i); return y; };
 const cx = (c: number) => L + COLW.slice(0, c).reduce((a, b) => a + b, 0) * S;   // c: 0 = B, 1 = C, 2-16 = D-R, 17 = S
@@ -87,13 +87,14 @@ export async function orgPdf(s: State, sigs: (Img | null)[]): Promise<Uint8Array
   ([[1, "1= sangat kurang"], [2, "2 = kurang"], [4, "3 = cukup"], [6, "4 = baik"], [8, "5 = baik sekali"]] as [number, string][])
     .forEach(([k, t], i) => text(t, i ? cx(k) + 4 : cx(1) + cw(1) / 2, mid(28), f(9, SANS), i ? "left" : "center"));
 
-  // Tanda tangan: label di baris 30, gambar di baris 31-33, jabatan di baris 34.
-  const SX = [cx(0), cx(8), cx(17)], top = ry(31), ih = ry(34) - top - 2;
-  ["Dicek Oleh;", "Verifikasi Oleh;", "Disetujui Oleh;"].forEach((t, i) => text(t, SX[i], mid(30), f(10, SANS)));
+  // Tanda tangan: label di baris 30, gambar di baris 31-33, jabatan di baris 34; semuanya di tengah blok B-I, J-R, S.
+  const BX = [[cx(0), cx(8)], [cx(8), cx(17)], [cx(17), cx(18)]], top = ry(31), ih = ry(34) - top - 6 * S;
+  ["Dicek Oleh;", "Verifikasi Oleh;", "Disetujui Oleh;"].forEach((t, i) => text(t, (BX[i][0] + BX[i][1]) / 2, mid(30), f(10, SANS), "center"));
   ORG_ROLES.forEach((t, i) => {
-    text(t, SX[i], mid(34), f(10, SANS));
+    const [a, b] = BX[i], m = (a + b) / 2;
+    text(t, m, mid(34), f(10, SANS), "center");
     const im = sigs[i];
-    if (im) { const k = Math.min(140 * S / im.width, ih / im.height); x.drawImage(im, SX[i], top + (ih - im.height * k) / 2, im.width * k, im.height * k); }
+    if (im) { const k = Math.min(Math.min(180 * S, b - a - 10 * S) / im.width, ih / im.height), w = im.width * k, h = im.height * k; x.drawImage(im, m - w / 2, top + (ry(34) - top - h) / 2, w, h); }
   });
 
   const b = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.9));

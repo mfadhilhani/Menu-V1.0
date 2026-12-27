@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { drawRowCollage, drawTfCollage } from "@/lib/canvas";
-import { ACT, buildSlides, daysInMonth, jmlText, laporanName, rekapName, rekapRows, rekapWindow, tglPanjang, type Laporan, type Rekap } from "@/lib/laporan";
+import { ACT, buildSlides, daysInMonth, jmlText, laporanName, rekapName, rekapRows, rekapSlide, rekapWindow, tglPanjang, type Laporan, type Rekap } from "@/lib/laporan";
 import { clearLapImage, lapImage, loadLaporan, loadLapImages, loadRekap, onRollover, rolloverLaporan, saveLaporan, setLapImage, upsertRekap, useLapVersion, type LapSlot } from "@/lib/laporanStore";
 import { drawSlide, loadBg, prepare, renderPdf, renderPptx } from "@/lib/laporanRender";
 import { rekapXlsx } from "@/lib/rekapXlsx";
@@ -108,7 +108,7 @@ export default function LaporanTab({ toast, ns, go }: Props) {
     kegiatan: lapImage("kegiatan")?.blob, warna: lapImage("warna")?.blob, before: lapImage("before")?.blob, after: lapImage("after")?.blob,
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const rows3 = useMemo(() => rekapWindow(rekap, L.date), [rekap, L.date]);
+  const rows3 = useMemo(() => rekapSlide(rekap, L.date), [rekap, L.date]);   // tabel di slide: yang terisi, maks. 7
 
   const pptxFile = async (...a: Parameters<typeof renderPptx>) => { const b = await renderPptx(...a); return new File([b], `${laporanName(L.date)}.pptx`, { type: b.type }); };
   // PPTX disiapkan di latar 1 detik setelah isian tenang: menu bagikan HP (PowerPoint/WPS) hanya mau dibuka langsung
@@ -169,7 +169,7 @@ export default function LaporanTab({ toast, ns, go }: Props) {
     return { value: L.judul?.[key] ?? def, def, set: (v: string) => setL((x) => ({ ...x, judul: { ...x.judul, [key]: v.slice(0, 100) } })) };
   };
   const editRek = (date: string, p: Partial<{ jml: string; bahas: string; hasil: string }>) => setRekap(upsertRekap(date, p));
-  const shown = allDays ? rekapRows(rekap, L.date) : rows3.slice(-7);
+  const shown = allDays ? rekapRows(rekap, L.date) : rekapWindow(rekap, L.date).slice(-7);   // daftar isian di web tetap 7 hari terakhir (yang kosong bisa diisi)
   const tfBlob = async () => {
     if (!tf.items.length) { toast("Belum ada foto di tab Test Food"); return null; }
     const c = document.createElement("canvas");

@@ -78,3 +78,15 @@ test("tanda tangan dari layar (latar transparan) tetap terbaca dan dipotong", as
   assert.ok(box[0] < 10 && box[0] + box[2] > 40 && box[2] < 50, `${box}`);
   assert.equal(px[(31 * w + 20) * 4 + 3], 255);
 });
+
+test("tanda tangan di Excel di tengah bloknya dan sebesar mungkin dalam kotak", async () => {
+  const { sigPlace } = await import("@/lib/organoleptik");
+  const COL = [1.5, 18, 147.75, ...Array(15).fill(32.25), 147], X = (c: number) => COL.slice(0, c).reduce((a, b) => a + b, 0);
+  for (const [i, a, b] of [[0, 1, 9], [1, 9, 18], [2, 18, 19]]) {
+    const p = sigPlace(i, 400, 100), left = X(p.col) + p.colOff;
+    assert.ok(Math.abs(left + p.w / 2 - (X(a) + X(b)) / 2) < 0.01, `blok ${i} tidak di tengah`);
+    assert.ok(p.w <= 180 && p.h <= 60 && (p.w > 130 || p.h > 59), `blok ${i} terlalu kecil ${p.w}x${p.h}`);
+  }
+  const tall = sigPlace(0, 100, 200); // tanda tangan tinggi: dibatasi tinggi kotak, tetap di tengah
+  assert.equal(tall.h, 60); assert.ok(tall.rowOff >= 0);
+});

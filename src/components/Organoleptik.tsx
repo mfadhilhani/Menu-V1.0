@@ -45,18 +45,23 @@ function SignPad({ onDone, onCancel }: { onDone: (f: File) => void; onCancel: ()
 }
 
 // Latar kertas dibuat transparan dan gambar dipotong pas coretan, supaya tanda tangan mengisi kotaknya di form.
-async function cleanSig(f: File): Promise<File | null> {
-  const bmp = await createImageBitmap(f), k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
-  const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+// Dipakai saat menyimpan dan lagi saat membuat file, jadi tanda tangan yang tersimpan sebelum perbaikan ini ikut rapi.
+function trimSig(src: CanvasImageSource, w: number, h: number): HTMLCanvasElement | null {
+  const k = Math.min(1, 1200 / Math.max(w, h));
+  const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
   const X = c.getContext("2d", { willReadFrequently: true })!;
-  X.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+  X.drawImage(src, 0, 0, c.width, c.height);
   const d = X.getImageData(0, 0, c.width, c.height), box = sigInk(d.data, c.width, c.height);
   if (!box) return null;
   X.putImageData(d, 0, 0);
   const o = document.createElement("canvas"); [o.width, o.height] = [box[2], box[3]];
   o.getContext("2d")!.drawImage(c, box[0], box[1], box[2], box[3], 0, 0, box[2], box[3]);
-  const b = await new Promise<Blob | null>((r) => o.toBlob(r, "image/png"));
-  return b && new File([b], "ttd.png", { type: "image/png" });
+  return o;
+}
+async function cleanSig(f: File): Promise<File | null> {
+  const bmp = await createImageBitmap(f), o = trimSig(bmp, bmp.width, bmp.height); bmp.close();
+  const b = o && await new Promise<Blob | null>((r) => o.toBlob(r, "image/png"));
+  return b ? new File([b], "ttd.png", { type: "image/png" }) : null;
 }
 
 type Sig = ReturnType<typeof useSyncedImg>;
@@ -87,9 +92,7 @@ function Signer({ i, t, toast }: { i: number; t: Sig; toast: (m: string) => void
   );
 }
 
-async function toPng(im: HTMLImageElement): Promise<SigPng> {
-  const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight;
-  c.getContext("2d")!.drawImage(im, 0, 0);
+async function toPng(c: HTMLCanvasElement): Promise<SigPng> {
   const b = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
   if (!b) throw new Error("Tanda tangan tidak bisa dibaca");
   return { png: new Uint8Array(await b.arrayBuffer()), w: c.width, h: c.height };
@@ -104,7 +107,7 @@ export default function Organoleptik({ s, site, sync, toast }: Props) {
   const make = async (kind: "xlsx" | "pdf") => {
     setBusy(kind);
     try {
-      const ims = sig.map((t) => t.img);
+      const ims = sig.map((t) => (t.img ? trimSig(t.img, t.img.naturalWidth, t.img.naturalHeight) : null));
       let f: File;
       if (kind === "xlsx") {
         const tpl = await (await fetch("/templates/organoleptik.xlsx")).arrayBuffer();

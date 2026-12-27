@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import JSZip from "jszip";
-import { briefToRekap, buildSlides, gridOf, dailyLaporan, daysInMonth, defaultLaporan, fit, IMG, jmlText, laporanName, periode, rekapName, rekapRows, rekapWindow, sanitizeLaporan, sanitizeRekap, tglPanjang, type Box, type Dims, type El } from "@/lib/laporan";
+import { briefToRekap, buildSlides, gridOf, dailyLaporan, daysInMonth, defaultLaporan, fit, IMG, jmlText, laporanName, periode, rekapName, rekapRows, rekapSlide, rekapWindow, sanitizeLaporan, sanitizeRekap, tglPanjang, type Box, type Dims, type El } from "@/lib/laporan";
 import { makePdf } from "@/lib/pdf";
 import { makeXlsx, XS } from "@/lib/xlsx";
 
@@ -171,4 +171,13 @@ test("PPTX tabel: kotak bertanda tb jadi kisi tabel dengan sel gabungan", () => 
   assert.equal(rek.colW.length, 4);
   assert.equal(rek.rowH.length, 1 + 7);   // judul kolom + minimal 7 baris di awal bulan
   assert.ok(rek.cells.every((c) => c.rs === 1 && c.cs === 1));
+});
+
+test("slide Summary Briefing: tanggal kosong tidak tampil, maks. 7 terbaru sampai tanggal laporan", () => {
+  const isi = (j: string) => ({ jml: j, bahas: "", hasil: "" });
+  const rk = Object.fromEntries([1, 2, 4, 5, 6, 8, 9, 10, 12, 20].map((d) => [`2026-12-${String(d).padStart(2, "0")}`, isi("10")]));
+  rk["2026-12-03"] = isi(" ");   // hanya spasi = kosong
+  assert.deepEqual(rekapSlide(rk, "2026-12-15").map((r) => r.date.slice(8)), ["04", "05", "06", "08", "09", "10", "12"]);
+  assert.deepEqual(rekapSlide(rk, "2026-12-02").map((r) => r.date.slice(8)), ["01", "02"]);
+  assert.deepEqual(rekapSlide({}, "2026-12-15"), []);
 });
