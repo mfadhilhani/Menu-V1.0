@@ -1,6 +1,7 @@
 "use client";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import type { Ask } from "./Confirm";
+import PwInput from "./PwInput";
 
 type Akun = { username: string; nama: string; site: string; status: "menunggu" | "aktif"; pindah: string | null };
 type Site = { id: string; nama: string; status: "menunggu" | "aktif" | "nonaktif" };
@@ -109,7 +110,7 @@ export default function AdminPanel({ toast, confirm, onChange }: { toast: (m: st
           <div className="g2">
             <div><label htmlFor="ad-nama">Nama</label><input id="ad-nama" value={baru.nama} maxLength={60} onChange={(e) => setBaru({ ...baru, nama: e.target.value })} /></div>
             <div><label htmlFor="ad-user">Username</label><input id="ad-user" autoCapitalize="none" spellCheck={false} value={baru.username} maxLength={30} onChange={(e) => setBaru({ ...baru, username: e.target.value })} /></div>
-            <div><label htmlFor="ad-pw">Password</label><input id="ad-pw" type="password" autoComplete="new-password" value={baru.password} maxLength={100} onChange={(e) => setBaru({ ...baru, password: e.target.value })} /></div>
+            <div><label htmlFor="ad-pw">Password</label><PwInput id="ad-pw" autoComplete="new-password" value={baru.password} maxLength={100} onChange={(e) => setBaru({ ...baru, password: e.target.value })} /></div>
             <div><label htmlFor="ad-site">Site</label>
               <select id="ad-site" value={baru.site} onChange={(e) => setBaru({ ...baru, site: e.target.value })}>{aktif.map((s) => <option key={s.id} value={s.id}>{s.nama}</option>)}</select>
             </div>

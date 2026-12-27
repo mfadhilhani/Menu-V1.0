@@ -1,6 +1,7 @@
 "use client";
 import { FormEvent, useEffect, useState } from "react";
 import { SiteInfo, useFoods } from "./FoodsContext";
+import PwInput from "./PwInput";
 
 // Masuk dengan username + password, atau daftar akun baru (menunggu persetujuan admin).
 export default function Login() {
@@ -45,7 +46,7 @@ export default function Login() {
         <label htmlFor="l-user">Username</label>
         <input id="l-user" autoComplete="username" autoCapitalize="none" spellCheck={false} value={f.username} maxLength={30} onChange={set("username")} />
         <label htmlFor="l-pw">Password</label>
-        <input id="l-pw" type="password" autoComplete={daftar ? "new-password" : "current-password"} value={f.password} maxLength={100} onChange={set("password")} />
+        <PwInput id="l-pw" autoComplete={daftar ? "new-password" : "current-password"} value={f.password} maxLength={100} onChange={set("password")} />
         {daftar && (
           <>
             <label htmlFor="l-site">Site</label>
