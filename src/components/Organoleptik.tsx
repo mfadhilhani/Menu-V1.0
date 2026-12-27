@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useSyncedImg } from "@/lib/logo";
-import { ORG_MEALS, ORG_ROLES, orgName, orgRows, orgXlsx, type SigPng } from "@/lib/organoleptik";
+import { ORG_MEALS, ORG_ROLES, orgName, orgRows, orgXlsx, sigInk, type SigPng } from "@/lib/organoleptik";
 import { orgPdf } from "@/lib/organoleptikPdf";
 import type { State } from "@/lib/report";
 import { saveFile, shareFile } from "@/lib/share";
@@ -44,10 +44,29 @@ function SignPad({ onDone, onCancel }: { onDone: (f: File) => void; onCancel: ()
   );
 }
 
+// Latar kertas dibuat transparan dan gambar dipotong pas coretan, supaya tanda tangan mengisi kotaknya di form.
+async function cleanSig(f: File): Promise<File | null> {
+  const bmp = await createImageBitmap(f), k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+  const X = c.getContext("2d", { willReadFrequently: true })!;
+  X.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+  const d = X.getImageData(0, 0, c.width, c.height), box = sigInk(d.data, c.width, c.height);
+  if (!box) return null;
+  X.putImageData(d, 0, 0);
+  const o = document.createElement("canvas"); [o.width, o.height] = [box[2], box[3]];
+  o.getContext("2d")!.drawImage(c, box[0], box[1], box[2], box[3], 0, 0, box[2], box[3]);
+  const b = await new Promise<Blob | null>((r) => o.toBlob(r, "image/png"));
+  return b && new File([b], "ttd.png", { type: "image/png" });
+}
+
 type Sig = ReturnType<typeof useSyncedImg>;
 function Signer({ i, t, toast }: { i: number; t: Sig; toast: (m: string) => void }) {
   const [pad, setPad] = useState(false), [del, setDel] = useState(false);
-  const put = async (f?: File) => { if (!f) return; const err = await t.set(f); toast(err || `Tanda tangan ${ORG_ROLES[i]} disimpan`); setPad(false); };
+  const put = async (f?: File) => {
+    if (!f) return;
+    const g = await cleanSig(f).catch(() => null);
+    if (!g) { toast("Coretan tanda tangan tidak terlihat. Pakai foto tinta gelap di kertas terang."); return; }
+    const err = await t.set(g); toast(err || `Tanda tangan ${ORG_ROLES[i]} disimpan`); setPad(false); };
   return (
     <div className="ck-signer">
       <b>{ORG_ROLES[i]}</b>
@@ -109,6 +128,7 @@ export default function Organoleptik({ s, site, sync, toast }: Props) {
         <summary>Tanda tangan</summary>
         <p className="hint" style={{ marginTop: 4 }}>
           {sync ? "Tersimpan dan muncul di semua perangkat pada site yang sama, sampai dihapus di sini." : "Sinkron mati: tanda tangan hanya tersimpan di perangkat ini."}
+          {" "}Untuk unggah, foto tanda tangan di kertas putih: latar kertas dibuang dan gambar dipotong pas coretan secara otomatis.
         </p>
         <div className="ck-sign">{sig.map((t, i) => <Signer key={i} i={i} t={t} toast={toast} />)}</div>
       </details>

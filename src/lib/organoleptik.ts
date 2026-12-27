@@ -32,6 +32,40 @@ export function setCell(xml: string, ref: string, text: string) {
   return xml.replace(re, `<c r="${ref}"${m[1].replace(/ t="[^"]*"/, "")} t="inlineStr"><is><t xml:space="preserve">${esc(text)}</t></is></c>`);
 }
 
+// Bersihkan gambar tanda tangan (RGBA, diubah di tempat): latar kertas jadi transparan, coretan tetap (tepi halus).
+// Kembalikan kotak coretan [x, y, w, h] untuk dipotong, atau null kalau tidak ada coretan.
+// shortcut: latar dianggap satu terang (kertas); bayangan gelap atau tepi meja di foto ikut terbaca coretan, potong fotonya dulu kalau begitu.
+export function sigInk(px: Uint8ClampedArray, w: number, h: number): [number, number, number, number] | null {
+  const n = w * h, lum = new Float32Array(n), hist = new Uint32Array(256);
+  for (let i = 0; i < n; i++) {
+    const p = i * 4; lum[i] = 0.299 * px[p] + 0.587 * px[p + 1] + 0.114 * px[p + 2];
+    hist[px[p + 3] >= 128 ? lum[i] | 0 : 255]++; // bagian transparan (goresan di layar) dihitung kertas putih
+  }
+  // Terang kertas = persentil 90. Coretan = jauh lebih gelap dari itu.
+  let bg = 255;
+  for (let v = 0, c = 0; v < 256; v++) { c += hist[v]; if (c >= n * 0.9) { bg = v; break; } }
+  const hi = bg * 0.8, lo = bg * 0.55;
+  const rows = new Uint32Array(h), cols = new Uint32Array(w);
+  let ink = 0;
+  for (let i = 0; i < n; i++) {
+    const p = i * 4, a = px[p + 3] / 255 * Math.min(1, Math.max(0, (hi - lum[i]) / (hi - lo || 1)));
+    px[p + 3] = Math.round(a * 255);
+    if (a > 0.3) { rows[(i / w) | 0]++; cols[i % w]++; ink++; }
+  }
+  if (ink < 10) return null;
+  // Buang 0,5% piksel coretan (min. 3) di tiap sisi supaya bintik debu di pinggir tidak memperlebar kotak.
+  const cut = (a: Uint32Array) => {
+    const t = Math.max(3, ink * 0.005); let s = 0, e = a.length - 1;
+    for (let c = 0; s < a.length && (c += a[s]) <= t; s++);
+    for (let c = 0; e > s && (c += a[e]) <= t; e--);
+    return [s, e];
+  };
+  const [x0, x1] = cut(cols), [y0, y1] = cut(rows);
+  const pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.03) + 2;
+  const x = Math.max(0, x0 - pad), y = Math.max(0, y0 - pad);
+  return [x, y, Math.min(w, x1 + pad + 1) - x, Math.min(h, y1 + pad + 1) - y];
+}
+
 export type SigPng = { png: Uint8Array; w: number; h: number };
 const EMU = 12700; // per poin
 // Tanda tangan di baris 31-33, kolom B, J, S (di antara "Dicek/Verifikasi/Disetujui Oleh" dan jabatan).

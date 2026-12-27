@@ -55,3 +55,26 @@ test("Excel: tanggal, nama, centang, dan tanda tangan masuk ke template", async 
   assert.equal((d.match(/name="TTD /g) || []).length, 2);
   assert.ok(z.file("xl/media/ttd0.png") && z.file("xl/media/ttd2.png") && !z.file("xl/media/ttd1.png"));
 });
+
+test("tanda tangan unggahan: latar kertas jadi transparan dan dipotong pas coretan", async () => {
+  const { sigInk } = await import("@/lib/organoleptik");
+  const w = 100, h = 60, px = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) px.set([235, 232, 225, 255], i * 4); // kertas agak krem
+  for (let x = 30; x < 70; x++) for (let y = 20; y < 25; y++) px.set([20, 30, 80, 255], (y * w + x) * 4); // coretan
+  px.set([20, 20, 20, 255], (2 * w + 2) * 4); // satu bintik debu di pojok
+  const box = sigInk(px, w, h)!;
+  assert.ok(box[0] >= 25 && box[0] < 30 && box[1] >= 15 && box[1] < 20, `kiri-atas ${box}`);
+  assert.ok(box[0] + box[2] > 70 && box[0] + box[2] <= 75 && box[1] + box[3] > 25 && box[1] + box[3] <= 30, `kanan-bawah ${box}`);
+  assert.equal(px[3], 0); // latar transparan
+  assert.equal(px[(22 * w + 50) * 4 + 3], 255); // coretan tetap
+  assert.equal(sigInk(new Uint8ClampedArray(w * h * 4).fill(255), w, h), null); // kertas kosong
+});
+
+test("tanda tangan dari layar (latar transparan) tetap terbaca dan dipotong", async () => {
+  const { sigInk } = await import("@/lib/organoleptik");
+  const w = 100, h = 60, px = new Uint8ClampedArray(w * h * 4); // semua transparan
+  for (let x = 10; x < 40; x++) for (let y = 30; y < 34; y++) px.set([11, 31, 77, 255], (y * w + x) * 4);
+  const box = sigInk(px, w, h)!;
+  assert.ok(box[0] < 10 && box[0] + box[2] > 40 && box[2] < 50, `${box}`);
+  assert.equal(px[(31 * w + 20) * 4 + 3], 255);
+});
