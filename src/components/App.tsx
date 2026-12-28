@@ -315,7 +315,7 @@ export default function App() {
             {authed && <button type="button" className="helpb" aria-label="Cara pakai" onClick={() => setPrefs((x) => ({ ...x, help: !x.help }))}>?</button>}
           </div>
           <p className="sub">Test food, menu kalori, poster, dan data makanan dalam satu tempat.</p>
-          {authed && me && <AkunBar me={me} adm={adm} setAdm={setAdm} logout={logout} refreshMe={refreshMe} toast={toast} />}
+          {authed && me && <AkunBar me={me} adm={adm} setAdm={setAdm} logout={logout} />}
           {authed && (
             <nav className="tabs" aria-label="Halaman">
               {GROUPS.filter((g) => bcp || g.id === "menu").map((g) => {
@@ -395,7 +395,7 @@ export default function App() {
                     <div><label htmlFor="dt">Tanggal</label><input id="dt" type="date" value={s.dt} min={addDays(workDay(), 1 - KEEP)} onChange={(e) => { const t = e.target.value; if (t) setS((x) => ({ ...switchDay(x, t, workDay()), mealAuto: x.mealAuto && t === workDay() })); }} /></div>
                   </div>
                   <label className="chk"><input type="checkbox" checked={s.mealAuto} onChange={(e) => (e.target.checked ? setS((x) => ({ ...switchDay(x, workDay(), workDay()), mealAuto: true, meal: mealByHour(new Date().getHours()) })) : up({ mealAuto: false }))} /> Waktu makan dan tanggal otomatis sesuai jam</label>
-                  <div className="note">Breakfast 00.00-08.59, Lunch 09.00-13.59, Dinner 14.00-17.59, Supper 18.00-23.59. Tanggal ikut hari ini dan berganti pukul 00.00. Memilih waktu makan atau tanggal sendiri mematikan otomatis.</div>
+                  <div className="note">Breakfast 00.00-05.59, Lunch 06.00-13.59, Dinner 14.00-17.59, Supper 18.00-23.59. Tanggal ikut hari ini dan berganti pukul 00.00. Memilih waktu makan atau tanggal sendiri mematikan otomatis.</div>
                   <div className="note">Ganti tanggal untuk mengisi hari lain, termasuk hari mendatang. Isian dan foto menu tiap tanggal terhapus otomatis {KEEP} hari kemudian.</div>
                   <div className="g1" style={{ marginTop: 12 }}>
                     <label htmlFor="jn">Jenis menu</label>
@@ -420,7 +420,7 @@ export default function App() {
                           {mySites.map((x) => <option key={x.id} value={x.id}>{x.nama}</option>)}
                         </select>
                       : <input id="site" value={name} readOnly />}
-                    <div className="note">{me?.admin ? "Admin bisa membuka semua site aktif." : "Site mengikuti akun. Untuk pindah site, pakai tombol “Pindah site” di atas."}</div>
+                    <div className="note">{me?.admin ? "Admin bisa membuka semua site aktif." : "Site mengikuti akun. Untuk pindah site, hubungi admin."}</div>
                   </div>
                   {!bcp && (
                     <div className="sitebox">

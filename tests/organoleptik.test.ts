@@ -1,10 +1,10 @@
-// Uji Form Organoleptic: menu 2-5 tiap waktu makan, centang Rasa/Tampilan/Higiene di Excel, dan nilai rata-rata di WA.
+// Uji Form Organoleptic: menu 2-5 tiap waktu makan, centang Rasa/Tampilan/Higiene di Excel, dan nilai Rasa di WA.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import JSZip from "jszip";
 import { orgRows, orgXlsx, setCell } from "@/lib/organoleptik";
-import { avgOf, testFoodReport } from "@/lib/report";
+import { testFoodReport } from "@/lib/report";
 import { baseState } from "./fixtures";
 
 function lunch() {
@@ -23,13 +23,9 @@ test("baris form = menu 2-5 dengan tiga nilai (bawaan 5), baris kosong tanpa nil
   ]);
 });
 
-test("WhatsApp memakai rata-rata ketiga nilai, dibulatkan 1-5", () => {
-  const m = lunch().md.Lunch.menu;
-  assert.equal(avgOf(m[1]), 4);
-  assert.equal(avgOf(m[2]), 2);   // 2,33
-  assert.equal(avgOf({ id: "x", n: "a", k: "", sc: 4, st: 5, sh: 5 }), 5); // 4,67
-  const t = testFoodReport(lunch());
-  assert.ok(t.includes("Ayam Goreng : 4") && t.includes("Ikan Asam Manis : 2") && t.includes("Nasi Putih : 5"));
+test("WhatsApp memakai nilai Rasa saja, bukan rata-rata", () => {
+  const t = testFoodReport(lunch());   // Ayam Goreng 5/4/3, Ikan Asam Manis 2/2/3
+  assert.ok(t.includes("Ayam Goreng : 5") && t.includes("Ikan Asam Manis : 2") && t.includes("Nasi Putih : 5"));
 });
 
 test("setCell mempertahankan gaya sel dan mengganti isi lama", () => {

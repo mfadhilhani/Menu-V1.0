@@ -3,12 +3,12 @@
 // - sementara (kolase, foto Gramasi): dihapus saat dibuka di hari kerja baru (lewat pukul 00.00) dan saat "Mulai baru";
 // - foto poster bertanggal ("slot:...<tanggal>:..."): disimpan sampai tanggal + 7 hari (lib/days.ts), lalu dihapus;
 // - tetap (awalan "logo:" = logo site, "lib:" = simpanan foto per nama menu, "lap:" = gambar Laporan Harian,
-//   "ttd:" = tanda tangan Checklist Penerimaan): tidak ikut dihapus.
+//   "ttd:" = tanda tangan Checklist Penerimaan, "tp:" = foto Penerimaan Barang, dihapus sendiri setelah 24 jam): tidak ikut dihapus.
 import { oldSlot } from "./days";
 import { workDay } from "./text";
 
 const DAY_KEY = "__hari";
-const KEEP = ["logo:", "lib:", "lap:", "ttd:"];
+const KEEP = ["logo:", "lib:", "lap:", "ttd:", "tp:"];
 const keep = (k: IDBValidKey) => k === DAY_KEY || (typeof k === "string" && KEEP.some((p) => k.startsWith(p)));
 const DATED = /\d{4}-\d{2}-\d{2}:/;
 const base = (k: string) => (k.startsWith("imgref:") ? k.slice(7) : k);

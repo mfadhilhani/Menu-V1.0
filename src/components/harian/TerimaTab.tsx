@@ -1,7 +1,7 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BARANG, Rep, Suhu, SUHU } from "@/lib/harian";
-import { buildImage, markSent, peekPhotos, usePhotos, usePhotoVersion } from "@/lib/harianPhotos";
+import { buildImage, loadKeptPhotos, markSent, peekPhotos, usePhotos, usePhotoVersion } from "@/lib/harianPhotos";
 import { sendImage } from "@/lib/share";
 import { todayStr } from "@/lib/text";
 import ChecklistPenerimaan from "./ChecklistPenerimaan";
@@ -21,9 +21,16 @@ export default function TerimaTab({ toast, syncSite, sync }: { toast: (m: string
   const [cur, setCur] = useState<Suhu>("Frozen");
   const [on, setOn] = useState<string[]>([]);            // "Suhu_kunci" yang dicentang
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  usePhotoVersion();
+  const pv = usePhotoVersion();
   const sending = useRef(false);
   const s = site.trim() || "BCP";
+  // Barang yang punya foto (tersimpan belum 24 jam, atau baru masuk dari perangkat lain) otomatis dicentang.
+  useEffect(() => { void loadKeptPhotos(); }, []);
+  useEffect(() => {
+    const has: string[] = [];
+    SUHU.forEach((t) => BARANG[t].forEach((g) => g.reps?.forEach((_, i) => { if (peekPhotos(rid(t, g.key, i)).files.length) has.push(gid(t, g.key)); })));
+    setOn((x) => (has.every((k) => x.includes(k)) ? x : [...new Set([...x, ...has])]));
+  }, [pv]);
 
   // Semua laporan pada barang yang dicentang, dan mana yang sudah ada foto tapi belum terkirim.
   const aktif: { id: string; rep: Rep; label: string }[] = [];

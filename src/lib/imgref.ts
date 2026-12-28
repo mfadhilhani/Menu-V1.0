@@ -12,10 +12,10 @@ export const validRef = (r: unknown): r is ImgRef => {
 };
 
 // Kunci IndexedDB yang ikut disinkronkan pada site dengan awalan ns ("" untuk BCP, "<site>|" untuk site lain).
-// Gambar Laporan Harian (lap:) khusus Site BCP.
+// Gambar Laporan Harian (lap:) dan foto Penerimaan Barang (tp:) khusus Site BCP.
 export const isSyncKey = (k: string, ns: string) =>
   ns ? k.startsWith(`slot:${ns}`) || k === `${ns}foto` || k === `${ns}tfphotos`
-    : k.startsWith("lap:") || k === "foto" || k === "tfphotos" || (k.startsWith("slot:") && !k.includes("|"));
+    : k.startsWith("lap:") || k.startsWith("tp:") || k === "foto" || k === "tfphotos" || (k.startsWith("slot:") && !k.includes("|"));
 
 type Rec = { f?: Blob; auto?: string; blob?: Blob; at?: number; adj?: unknown };
 // Isi IndexedDB -> file + data tambahan. Bentuknya mengikuti yang ditulis photos.ts dan laporanStore.ts:
@@ -33,10 +33,15 @@ export function encode(v: unknown): { blobs: Blob[]; metas: Meta[] } | null {
   return blobs.length ? { blobs, metas } : null;
 }
 
+// Foto Penerimaan Barang disimpan 24 jam sejak terakhir diubah (at); yang lebih lama tidak diambil lagi dari server.
+export const TP_MS = 24 * 3600000;
+export const stale = (k: string, r: ImgRef) => k.startsWith("tp:") && !(Date.now() - (Number(r.m[0]?.at) || 0) < TP_MS);
+
 // File + data tambahan -> isi IndexedDB untuk kunci itu.
 export function decode(key: string, files: File[], metas: Meta[]): unknown {
   const m = metas[0] ?? {};
   if (key.startsWith("lap:")) return { blob: files[0], at: Number(m.at) || Date.now() };
+  if (key.startsWith("tp:")) return files.map((f, i) => ({ f, at: Number(metas[i]?.at) || 0, adj: metas[i]?.adj }));
   if (key.startsWith("slot:")) return { f: files[0], auto: typeof m.auto === "string" ? m.auto.slice(0, 120) : undefined };
   return files.map((f, i) => ({ f, adj: metas[i]?.adj }));
 }

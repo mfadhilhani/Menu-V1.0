@@ -45,8 +45,6 @@ export const ASPEK = [["sc", "Rasa"], ["st", "Tampilan"], ["sh", "Higiene"]] as 
 export type Aspek = (typeof ASPEK)[number][0];
 const nilai = (v?: number) => (v && v >= 1 && v <= 5 ? Math.round(v) : 5);
 export const skorOf = (r: TF, k: Aspek = "sc") => nilai(r[k]);
-// Nilai di laporan WhatsApp: rata-rata Rasa, Tampilan, Higiene, dibulatkan (tetap 1-5).
-export const avgOf = (r: TF) => Math.round((skorOf(r, "sc") + skorOf(r, "st") + skorOf(r, "sh")) / 3);
 export const cur = (s: State): MealData => s.md[s.meal as MealKey] ?? s.md.Breakfast;
 export const LIMIT = 1800;
 const EXC = /sambal|sambel|kerupuk|krupuk/i;
@@ -71,10 +69,10 @@ function lines(arr: TF[], always: boolean) {
   const a = arr.filter((i) => i.n.trim());
   return a.map((i, x) => (always || a.length > 1 ? `${x + 1}. ` : "") + toTitle(i.n) + ": " + i.k.trim()).join("\n");
 }
-// Format baru: "1. Nasi Putih : 5"
+// Format baru: "1. Nasi Putih : 5" (nilai = Rasa saja)
 function lines2(arr: TF[], always: boolean) {
   const a = arr.filter((i) => i.n.trim());
-  return a.map((i, x) => (always || a.length > 1 ? `${x + 1}. ` : "") + toTitle(i.n) + " : " + avgOf(i)).join("\n");
+  return a.map((i, x) => (always || a.length > 1 ? `${x + 1}. ` : "") + toTitle(i.n) + " : " + skorOf(i)).join("\n");
 }
 function extras(s: State, fn: (arr: TF[], always: boolean) => string) {
   if (s.meal !== "Dinner") return "";
@@ -104,7 +102,7 @@ export const testFoodReport = (s: State) => (s.tfFmt === 1 ? testFoodV1(s) : tes
 export function lowScores(s: State) {
   if (s.tfFmt === 1) return [];
   const d = cur(s), all = [...d.menu, ...(s.meal === "Dinner" ? [...d.snack, ...d.buah] : [])];
-  return all.filter((r) => r.n.trim() && avgOf(r) <= 2).map((r) => toTitle(r.n));
+  return all.filter((r) => r.n.trim() && skorOf(r) <= 2).map((r) => toTitle(r.n));
 }
 
 export function kaloriInfo(s: State) {

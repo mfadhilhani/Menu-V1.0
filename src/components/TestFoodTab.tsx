@@ -1,7 +1,7 @@
 "use client";
 import type { Brand } from "@/lib/canvas";
 import KodeWarnaButton from "./KodeWarnaButton";
-import { ASPEK, avgOf, cur, KS, lowScores, Origin, SKOR, skorOf, State, Sync, testFoodReport, TF } from "@/lib/report";
+import { ASPEK, cur, KS, lowScores, Origin, SKOR, skorOf, State, Sync, testFoodReport, TF } from "@/lib/report";
 import { pad, uid } from "@/lib/text";
 import NameInput from "./NameInput";
 import { useSendGuard } from "./SendGuard";
@@ -34,7 +34,6 @@ function Rows({ list, set, aria, sync, origin, fmt }: { list: TF[]; set: SetList
                   ))}
                 </div>
               ))}
-              <span className="sk-avg">Nilai di laporan (rata-rata): <b>{avgOf(r)}</b></span>
             </div>
           )}
         </div>
@@ -64,7 +63,7 @@ export default function TestFoodTab({ s, up, setList, sync, copy, wa, toast, ns,
         </div>
         <div className="note">
           {fmt === 2
-            ? "Tiap menu diberi nilai 1-5 untuk Rasa, Tampilan, dan Higiene (bawaan 5 = Baik Sekali). Laporan WhatsApp memakai rata-ratanya (dibulatkan); ketiganya masuk ke Form Organoleptic."
+            ? "Tiap menu diberi nilai 1-5 untuk Rasa, Tampilan, dan Higiene (bawaan 5 = Baik Sekali). Laporan WhatsApp memakai nilai Rasa saja; ketiganya masuk ke Form Organoleptic."
             : "Format sebelumnya: tiap menu diberi keterangan bebas (bawaan “Ok”)."}
           {" "}Nilai dan keterangan sama-sama tersimpan, jadi pindah format tidak menghapus isian.
         </div>

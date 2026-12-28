@@ -5,7 +5,7 @@
 // tahu foto mana yang harus diambil tanpa menanyakan server. Kalau sinkron mati atau server belum punya kunci Supabase,
 // semuanya diam dan gambar tetap hanya di perangkat ini.
 import { idbDel, idbGet, idbKeys, idbSet } from "./idb";
-import { decode, encode, ImgMap, ImgRef, isSyncKey, validRef } from "./imgref";
+import { decode, encode, ImgMap, ImgRef, isSyncKey, stale, validRef } from "./imgref";
 
 type Bind = { ns: string; set: (key: string, ref: ImgRef | 0) => void };
 let bound: Bind | null = null;
@@ -136,7 +136,7 @@ async function applyOnce(img: ImgMap) {
       if (have && have !== "0") { await idbDel(key); await idbSet(REF + key, "0"); emit(key); }
       continue;
     }
-    if (!validRef(ref) || have === sig(ref)) continue;
+    if (!validRef(ref) || have === sig(ref) || stale(key, ref)) continue;
     const files = await Promise.all(ref.f.map(fetchImg));
     if (files.some((x) => !x)) { if (bound === b) await heal(key, ref); continue; } // belum ada, kedaluwarsa, atau offline: dicoba lagi nanti
     if (bound !== b) continue;

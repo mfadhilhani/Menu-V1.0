@@ -2,6 +2,9 @@
 // Foto untuk form berfoto (Daftar Hadir, Dokumentasi, Hygiene, Packmeal, Penerimaan). Disimpan di memori halaman,
 // bukan di komponen, jadi tidak hilang saat pindah tab. Hasil Scan juga bisa dititipkan ke form tujuan lewat sini.
 import { useSyncExternalStore } from "react";
+import { idbDel, idbGet, idbKeys, idbSet } from "./idb";
+import { TP_MS } from "./imgref";
+import { dropImg, onImgChange, pushImg } from "./imgsync";
 
 export type Lay = "v" | "h" | "g";
 export type PhotoSet = { files: File[]; lay: Lay; sent: boolean };
@@ -11,7 +14,40 @@ const subs = new Set<() => void>();
 let ver = 0;
 const emit = () => { ver++; subs.forEach((f) => f()); };
 const get = (id: string) => sets.get(id) ?? EMPTY;
-const put = (id: string, p: Partial<PhotoSet>) => { sets.set(id, { ...get(id), ...p }); emit(); };
+const put = (id: string, p: Partial<PhotoSet>) => { sets.set(id, { ...get(id), ...p }); persist(id); emit(); };
+
+// Foto Penerimaan Barang (id "terima-...") juga disimpan di IndexedDB ("tp:<id>") dan disinkronkan antar perangkat
+// (lib/imgsync), jadi tidak hilang saat halaman ditutup atau hari berganti; baru dihapus 24 jam setelah terakhir diubah.
+// Isi IndexedDB: [{ f, at, adj }] per foto; adj foto pertama = { lay, sent }.
+const TP = "tp:";
+const kept = (id: string) => id.startsWith("terima-");
+const ats = new Map<string, number>();
+const fresh = (id: string) => Date.now() - (ats.get(id) ?? 0) < TP_MS;
+type Rec = { f: File; at: number; adj?: { lay?: Lay; sent?: boolean } };
+function persist(id: string) {
+  if (!kept(id)) return;
+  const s = sets.get(id), at = Date.now(), k = TP + id;
+  ats.set(id, at);
+  if (!s?.files.length) { void idbDel(k); dropImg(k); return; }
+  const v: Rec[] = s.files.map((f, i) => ({ f, at, adj: i ? undefined : { lay: s.lay, sent: s.sent } }));
+  void idbSet(k, v); pushImg(k, v);
+}
+function expire(k: string) { void idbDel(k); dropImg(k); }
+// Isi tersimpan -> memori. false = kosong atau sudah lewat 24 jam (dihapus).
+function take(k: string, v: Rec[] | undefined) {
+  const id = k.slice(TP.length), old = sets.get(id);
+  const at = Array.isArray(v) ? Number(v[0]?.at) || 0 : 0;
+  if (!at || Date.now() - at >= TP_MS) { if (v) expire(k); if (old) { old.files.forEach(release); sets.delete(id); } return; }
+  if (old) old.files.forEach((f) => { if (!v!.some((x) => x.f === f)) release(f); });
+  sets.set(id, { files: v!.map((x) => x.f), lay: v![0].adj?.lay ?? old?.lay ?? "v", sent: !!v![0].adj?.sent }); ats.set(id, at);
+}
+let loaded: Promise<void> | null = null;
+export const loadKeptPhotos = () => (loaded ??= (async () => {
+  for (const k of await idbKeys(TP)) if (!sets.has(k.slice(TP.length))) take(k, await idbGet<Rec[]>(k));
+  emit();
+})());
+// Foto Penerimaan dari perangkat lain sudah masuk IndexedDB: muat ke memori.
+onImgChange(async (k) => { if (k.startsWith(TP)) { take(k, await idbGet<Rec[]>(k)); emit(); } });
 
 const bmp = new WeakMap<File, ImageBitmap | HTMLCanvasElement>();
 const urls = new WeakMap<File, string>();
@@ -45,7 +81,7 @@ export function addPhotos(id: string, fs: Iterable<File>, defLay: Lay = "v") {
   const add = [...fs].filter((f) => f.type.startsWith("image/"));
   if (!add.length) return;
   const cur = sets.get(id);
-  sets.set(id, { files: [...(cur?.files ?? []), ...add], lay: cur?.lay ?? defLay, sent: false }); emit();
+  sets.set(id, { files: [...(cur?.files ?? []), ...add], lay: cur?.lay ?? defLay, sent: false }); persist(id); emit();
 }
 export function removePhoto(id: string, i: number) {
   const s = get(id), f = s.files[i]; if (!f) return;
@@ -55,17 +91,21 @@ export function movePhoto(id: string, i: number) {
   const fs = get(id).files.slice(); if (i < 1 || i >= fs.length) return;
   [fs[i - 1], fs[i]] = [fs[i], fs[i - 1]]; put(id, { files: fs });
 }
-// Pergantian hari: semua foto form Harian dibuang.
+// Pergantian hari: foto form Harian dibuang, kecuali foto Penerimaan Barang yang belum 24 jam.
 export function clearAllPhotos() {
-  sets.forEach((s) => s.files.forEach(release));
-  sets.clear(); emit();
+  sets.forEach((s, id) => {
+    if (kept(id) && fresh(id)) return;
+    s.files.forEach(release); sets.delete(id);
+    if (kept(id)) expire(TP + id);
+  });
+  emit();
 }
 export const setLay = (id: string, lay: Lay) => put(id, { lay });
 export const markSent = (id: string, sent = true) => put(id, { sent });
 // Hasil scan menjadi Foto 1; hasil scan sebelumnya (nama berawalan "scan-") diganti.
 export function setScan(id: string, f: File, defLay: Lay = "v") {
   const s = get(id), keep = s.files.filter((x) => { if (x.name.startsWith("scan-")) { release(x); return false; } return true; });
-  sets.set(id, { files: [f, ...keep], lay: sets.get(id)?.lay ?? defLay, sent: false }); emit();
+  sets.set(id, { files: [f, ...keep], lay: sets.get(id)?.lay ?? defLay, sent: false }); persist(id); emit();
 }
 
 // Susun semua foto jadi satu gambar JPEG: atas-bawah, berjajar, atau kolase 2 kolom.

@@ -138,11 +138,11 @@ export { icon, ICON_CHOICES, ICON_GROUPS } from "./icons";
 // Kunci site: dipakai untuk memisahkan isian, logo, dan sinkronisasi per site ("BCP" -> "bcp", "KM 35" -> "km 35").
 export const siteKeyOf = (name: string) => norm(name).slice(0, 40).trim();
 
-// Waktu makan menurut jam: Breakfast 00-08, Lunch 09-13, Dinner 14-17, Supper 18-23.
+// Waktu makan menurut jam: Breakfast 00-05, Lunch 06-13, Dinner 14-17, Supper 18-23.
 // Supper berakhir pukul 23.59; lewat tengah malam sudah hari baru, jadi kembali ke Breakfast.
 export function mealByHour(h: number) {
-  if (h <= 8) return "Breakfast";
-  if (h >= 9 && h <= 13) return "Lunch";
+  if (h <= 5) return "Breakfast";
+  if (h >= 6 && h <= 13) return "Lunch";
   if (h >= 14 && h <= 17) return "Dinner";
   return "Supper";
 }

@@ -49,7 +49,9 @@ test("icon: jenis hidangan didahulukan atas bahan", () => {
 test("mealByHour: batas jam waktu makan", () => {
   assert.equal(mealByHour(0), "Breakfast");
   assert.equal(mealByHour(3), "Breakfast");
-  assert.equal(mealByHour(8), "Breakfast");
+  assert.equal(mealByHour(5), "Breakfast");
+  assert.equal(mealByHour(6), "Lunch");
+  assert.equal(mealByHour(8), "Lunch");
   assert.equal(mealByHour(9), "Lunch");
   assert.equal(mealByHour(13), "Lunch");
   assert.equal(mealByHour(14), "Dinner");
