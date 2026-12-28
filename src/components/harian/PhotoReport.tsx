@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { addPhotos, buildImage, fileUrl, Lay, markSent, movePhoto, removePhoto, setLay, usePhotos } from "@/lib/harianPhotos";
+import { addPhotos, buildImage, fileUrl, Lay, loadKeptPhotos, markSent, movePhoto, removePhoto, setLay, usePhotos } from "@/lib/harianPhotos";
 import { LapSlot, setLapImage } from "@/lib/laporanStore";
 import { saveBlob, sendImage } from "@/lib/share";
 
@@ -12,6 +12,7 @@ const mirrored = new Map<string, { f: File[]; l: Lay }>();
 // lapSlot: kalau diisi (Site BCP), gambar hasil susunan otomatis ikut masuk ke slot itu di tab Laporan.
 export default function PhotoReport({ id, defLay = "v", caption, toast, lapSlot }: { id: string; defLay?: Lay; caption: string; toast: (m: string) => void; lapSlot?: LapSlot }) {
   const ph = usePhotos(id, defLay);
+  useEffect(() => { void loadKeptPhotos(); }, []);   // foto tersimpan / dari perangkat lain
   const [cap, setCap] = useState(caption);
   const [pv, setPv] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,7 +38,7 @@ export default function PhotoReport({ id, defLay = "v", caption, toast, lapSlot 
   }, [ph.files, ph.lay, id]);
 
   const n = ph.files.length;
-  const take = (e: React.ChangeEvent<HTMLInputElement>) => { if (e.target.files) addPhotos(id, e.target.files, defLay); e.target.value = ""; };
+  const take = (e: React.ChangeEvent<HTMLInputElement>) => { if (e.target.files) void addPhotos(id, e.target.files, defLay); e.target.value = ""; };
   const name = () => `${id.replace(/[^a-z0-9]+/gi, "-")}-${Date.now()}.jpg`;
   const send = async () => {
     setBusy(true);

@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from "react";
 import { idbDel, idbGet, idbKeys, idbSet } from "./idb";
 import { TP_MS } from "./imgref";
+import { workDay } from "./text";
 import { dropImg, onImgChange, pushImg } from "./imgsync";
 
 export type Lay = "v" | "h" | "g";
@@ -16,16 +17,16 @@ const emit = () => { ver++; subs.forEach((f) => f()); };
 const get = (id: string) => sets.get(id) ?? EMPTY;
 const put = (id: string, p: Partial<PhotoSet>) => { sets.set(id, { ...get(id), ...p }); persist(id); emit(); };
 
-// Foto Penerimaan Barang (id "terima-...") juga disimpan di IndexedDB ("tp:<id>") dan disinkronkan antar perangkat
-// (lib/imgsync), jadi tidak hilang saat halaman ditutup atau hari berganti; baru dihapus 24 jam setelah terakhir diubah.
-// Isi IndexedDB: [{ f, at, adj }] per foto; adj foto pertama = { lay, sent }.
+// Semua foto form juga disimpan di IndexedDB ("tp:<id>") dan disinkronkan antar perangkat (lib/imgsync), jadi tidak hilang
+// saat halaman ditutup. Foto Penerimaan Barang (id "terima-...") baru dihapus 24 jam setelah terakhir diubah; foto form
+// Harian lain dihapus saat hari kerja berganti. Isi IndexedDB: [{ f, at, adj }] per foto; adj foto pertama = { lay, sent }.
 const TP = "tp:";
 const kept = (id: string) => id.startsWith("terima-");
+const today = (at: number) => workDay(new Date(at)) === workDay();
 const ats = new Map<string, number>();
 const fresh = (id: string) => Date.now() - (ats.get(id) ?? 0) < TP_MS;
 type Rec = { f: File; at: number; adj?: { lay?: Lay; sent?: boolean } };
 function persist(id: string) {
-  if (!kept(id)) return;
   const s = sets.get(id), at = Date.now(), k = TP + id;
   ats.set(id, at);
   if (!s?.files.length) { void idbDel(k); dropImg(k); return; }
@@ -33,11 +34,11 @@ function persist(id: string) {
   void idbSet(k, v); pushImg(k, v);
 }
 function expire(k: string) { void idbDel(k); dropImg(k); }
-// Isi tersimpan -> memori. false = kosong atau sudah lewat 24 jam (dihapus).
+// Isi tersimpan -> memori. Kosong, Penerimaan lewat 24 jam, atau foto Harian dari hari kerja lain: dihapus.
 function take(k: string, v: Rec[] | undefined) {
   const id = k.slice(TP.length), old = sets.get(id);
   const at = Array.isArray(v) ? Number(v[0]?.at) || 0 : 0;
-  if (!at || Date.now() - at >= TP_MS) { if (v) expire(k); if (old) { old.files.forEach(release); sets.delete(id); } return; }
+  if (!at || Date.now() - at >= TP_MS || (!kept(id) && !today(at))) { if (v) expire(k); if (old) { old.files.forEach(release); sets.delete(id); } return; }
   if (old) old.files.forEach((f) => { if (!v!.some((x) => x.f === f)) release(f); });
   sets.set(id, { files: v!.map((x) => x.f), lay: v![0].adj?.lay ?? old?.lay ?? "v", sent: !!v![0].adj?.sent }); ats.set(id, at);
 }
@@ -46,7 +47,7 @@ export const loadKeptPhotos = () => (loaded ??= (async () => {
   for (const k of await idbKeys(TP)) if (!sets.has(k.slice(TP.length))) take(k, await idbGet<Rec[]>(k));
   emit();
 })());
-// Foto Penerimaan dari perangkat lain sudah masuk IndexedDB: muat ke memori.
+// Foto dari perangkat lain sudah masuk IndexedDB: muat ke memori.
 onImgChange(async (k) => { if (k.startsWith(TP)) { take(k, await idbGet<Rec[]>(k)); emit(); } });
 
 const bmp = new WeakMap<File, ImageBitmap | HTMLCanvasElement>();
@@ -77,8 +78,21 @@ const sub = (cb: () => void) => { subs.add(cb); return () => { subs.delete(cb); 
 export const usePhotoVersion = () => useSyncExternalStore(sub, () => ver, () => 0);
 export const peekPhotos = (id: string) => get(id);
 export const photoCount = (id: string) => get(id).files.length;
-export function addPhotos(id: string, fs: Iterable<File>, defLay: Lay = "v") {
-  const add = [...fs].filter((f) => f.type.startsWith("image/"));
+// Hemat ruang (IndexedDB + server sinkron): foto kamera dikecilkan ke sisi terpanjang 1600 px (ukuran yang dipakai saat
+// disusun jadi satu gambar, jadi hasil kiriman tidak berubah), JPEG 0.85. Foto yang sudah kecil dipakai apa adanya.
+async function shrink(f: File): Promise<File> {
+  try {
+    const b = await createImageBitmap(f), m = Math.max(b.width, b.height);
+    if (m <= 1600 && f.size < 600_000) { b.close(); return f; }
+    const k = Math.min(1, 1600 / m), c = document.createElement("canvas");
+    c.width = Math.round(b.width * k); c.height = Math.round(b.height * k);
+    c.getContext("2d")!.drawImage(b, 0, 0, c.width, c.height); b.close();
+    const o = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.85));
+    return o && o.size < f.size ? new File([o], f.name.replace(/\.[^.]*$/, "") + ".jpg", { type: "image/jpeg" }) : f;
+  } catch { return f; }   // format yang tidak bisa dibaca peramban: simpan aslinya
+}
+export async function addPhotos(id: string, fs: Iterable<File>, defLay: Lay = "v") {
+  const add = await Promise.all([...fs].filter((f) => f.type.startsWith("image/")).map(shrink));
   if (!add.length) return;
   const cur = sets.get(id);
   sets.set(id, { files: [...(cur?.files ?? []), ...add], lay: cur?.lay ?? defLay, sent: false }); persist(id); emit();
@@ -96,7 +110,7 @@ export function clearAllPhotos() {
   sets.forEach((s, id) => {
     if (kept(id) && fresh(id)) return;
     s.files.forEach(release); sets.delete(id);
-    if (kept(id)) expire(TP + id);
+    expire(TP + id);
   });
   emit();
 }

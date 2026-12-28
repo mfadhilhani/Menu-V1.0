@@ -12,7 +12,7 @@ export const validRef = (r: unknown): r is ImgRef => {
 };
 
 // Kunci IndexedDB yang ikut disinkronkan pada site dengan awalan ns ("" untuk BCP, "<site>|" untuk site lain).
-// Gambar Laporan Harian (lap:) dan foto Penerimaan Barang (tp:) khusus Site BCP.
+// Gambar Laporan Harian (lap:) dan foto form Harian/Penerimaan Barang (tp:) khusus Site BCP.
 export const isSyncKey = (k: string, ns: string) =>
   ns ? k.startsWith(`slot:${ns}`) || k === `${ns}foto` || k === `${ns}tfphotos`
     : k.startsWith("lap:") || k.startsWith("tp:") || k === "foto" || k === "tfphotos" || (k.startsWith("slot:") && !k.includes("|"));
