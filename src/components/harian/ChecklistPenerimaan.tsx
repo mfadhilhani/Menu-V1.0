@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { CKL, cklName, numbered, progress, sanitizeCkl, type Ans, type CklFill, type CklState } from "@/lib/checklist";
+import { CKL, CKL_JENIS, cklName, numbered, progress, sanitizeCkl, type Ans, type CklFill, type CklState, type Jenis } from "@/lib/checklist";
 import { nowHM, type Suhu } from "@/lib/harian";
 import { checklistPdf } from "@/lib/checklistPdf";
 import { saveFile, shareFile } from "@/lib/share";
@@ -59,15 +59,18 @@ export default function ChecklistPenerimaan({ suhu, site, toast, syncSite, sync 
     })();
   }, [k]);
 
-  const f = st.fill[suhu], def = CKL[suhu], pg = progress(f);
+  // Frozen punya dua isian: Frozen Poultry (bawaan) dan Fishery Product (ikan beku).
+  const [ikan, setIkan] = useState(false);
+  const j: Jenis = suhu === "Frozen" && ikan ? "Fishery" : suhu;
+  const f = st.fill[j], def = CKL[j], pg = progress(f);
   const up = (p: Partial<CklState>) => { setPdf(null); setSt((x) => ({ ...x, ...p })); };
   // p boleh fungsi dari isian terkini, supaya ketukan beruntun tidak saling menimpa.
   // Jam tiba yang masih kosong terisi jam sekarang begitu surat mulai diisi (kecuali yang diubah memang jam tibanya).
   const upF = (p: Partial<CklFill> | ((c: CklFill) => Partial<CklFill>)) => {
     setPdf(null);
     setSt((x) => {
-      const c = x.fill[suhu], ch = typeof p === "function" ? p(c) : p;
-      return { ...x, fill: { ...x.fill, [suhu]: { ...c, ...(c.tiba || "tiba" in ch ? {} : { tiba: nowHM() }), ...ch } } };
+      const c = x.fill[j], ch = typeof p === "function" ? p(c) : p;
+      return { ...x, fill: { ...x.fill, [j]: { ...c, ...(c.tiba || "tiba" in ch ? {} : { tiba: nowHM() }), ...ch } } };
     });
   };
   const setVeh = (i: number, p: Partial<Ans>) => upF((c) => ({ veh: c.veh.map((a, k) => (k === i ? { ...a, ...p } : a)) }));
@@ -89,9 +92,9 @@ export default function ChecklistPenerimaan({ suhu, site, toast, syncSite, sync 
     try {
       const bmps = await Promise.all(t.map(async (x) => (x.img ? createImageBitmap(x.img).catch(() => null) : null)));
       // Isian contoh dipakai apa adanya (belum ada yang diubah): jam tiba = sekarang.
-      const tiba = f.tiba || nowHM(), s = { ...st, fill: { ...st.fill, [suhu]: { ...f, tiba } } };
-      if (!f.tiba) setSt((x) => (x.fill[suhu].tiba ? x : { ...x, fill: { ...x.fill, [suhu]: { ...x.fill[suhu], tiba } } }));
-      const file = new File([new Uint8Array(await checklistPdf(s, suhu, bmps))], `${cklName(suhu, s.date, site)}.pdf`, { type: "application/pdf" });
+      const tiba = f.tiba || nowHM(), s = { ...st, fill: { ...st.fill, [j]: { ...f, tiba } } };
+      if (!f.tiba) setSt((x) => (x.fill[j].tiba ? x : { ...x, fill: { ...x.fill, [j]: { ...x.fill[j], tiba } } }));
+      const file = new File([new Uint8Array(await checklistPdf(s, j, bmps))], `${cklName(j, s.date, site)}.pdf`, { type: "application/pdf" });
       bmps.forEach((b) => b?.close());
       setPdf(file); saveFile(file);
       toast("PDF diunduh. Kalau tidak terbuka, ketuk \"Buka / bagikan PDF\".");
@@ -100,8 +103,13 @@ export default function ChecklistPenerimaan({ suhu, site, toast, syncSite, sync 
 
   return (
     <section aria-labelledby="ck-h">
-      <div className="hv-head" style={{ marginTop: 0 }}><h2 id="ck-h" style={{ margin: 0 }}>Checklist Penerimaan {suhu} (PDF)</h2><span className="hv-count">{pg.done}/{pg.total} terisi</span></div>
+      <div className="hv-head" style={{ marginTop: 0 }}><h2 id="ck-h" style={{ margin: 0 }}>Checklist Penerimaan {CKL_JENIS[j]} (PDF)</h2><span className="hv-count">{pg.done}/{pg.total} terisi</span></div>
       <p className="hint" style={{ marginTop: 4 }}>Form HSE-FSA-SFM-014 · {def.title}. Ganti jenis suhu di atas untuk checklist Frozen, Chilled, atau Dry. Butir yang tidak diperiksa boleh dikosongkan.</p>
+      {suhu === "Frozen" && (
+        <div className="hv-seg" role="tablist" aria-label="Jenis checklist Frozen" style={{ marginBottom: 10 }}>
+          {([[false, "Frozen Poultry"], [true, "Fishery Product"]] as const).map(([v, l]) => <button key={l} type="button" role="tab" aria-selected={ikan === v} className={ikan === v ? "on" : ""} onClick={() => { setIkan(v); setPdf(null); }}>{l}</button>)}
+        </div>
+      )}
       <div className="g2">
         <div><label htmlFor="ck-date">Tanggal</label><input id="ck-date" type="date" value={st.date} onChange={(e) => e.target.value && up({ date: e.target.value })} /></div>
         <div><label htmlFor="ck-lok">Location Inspection</label><input id="ck-lok" value={st.lokasi} maxLength={40} onChange={(e) => up({ lokasi: e.target.value })} /></div>
@@ -125,7 +133,7 @@ export default function ChecklistPenerimaan({ suhu, site, toast, syncSite, sync 
       {def.sections.map((s, i) => {
         const done = f.sec[i].filter((a) => a.v).length;
         return (
-          <details className="hv-cd" key={suhu + s.name} open={done > 0}>
+          <details className="hv-cd" key={j + s.name} open={done > 0}>
             <summary>{s.name} <span className="hv-count">{done}/{s.items.length}</span></summary>
             <Items items={s.items} ans={f.sec[i]} set={setSec(i)} id={`ck-s${i}`} />
             {s.note && <p className="hint">*) {s.note.flat().filter(Boolean).join(" · ")}</p>}
@@ -163,7 +171,7 @@ export default function ChecklistPenerimaan({ suhu, site, toast, syncSite, sync 
       </details>
 
       <div className="acts">
-        <button type="button" className="hv-wa" disabled={busy} onClick={make}>{busy ? "Membuat PDF…" : `Unduh PDF Checklist ${suhu}`}</button>
+        <button type="button" className="hv-wa" disabled={busy} onClick={make}>{busy ? "Membuat PDF…" : `Unduh PDF Checklist ${CKL_JENIS[j]}`}</button>
         {pdf && <button type="button" onClick={() => shareFile(pdf, toast)}>Buka / bagikan PDF</button>}
       </div>
     </section>

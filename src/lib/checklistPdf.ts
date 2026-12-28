@@ -3,8 +3,8 @@
 // kotak judul, data inspeksi, pita abu-abu "Supplier Vehicle"/"Product", tabel No | Item | Y/N | Remarks
 // (teks rata bawah seperti Excel), catatan ukuran ikan, lalu kotak tanda tangan dengan jabatan di bawahnya.
 // Halaman digambar di canvas lalu dijadikan PDF (lib/pdf).
-import { CKL, CklState, numbered, type Ans } from "./checklist";
-import { hariOf, lng, type Suhu } from "./harian";
+import { CKL, CklState, numbered, type Ans, type Jenis } from "./checklist";
+import { hariOf, lng } from "./harian";
 import { makePdf, type PdfPage } from "./pdf";
 
 type Img = ImageBitmap | HTMLCanvasElement | HTMLImageElement;
@@ -29,7 +29,7 @@ function wrap(x: CanvasRenderingContext2D, text: string, maxW: number) {
   return out;
 }
 
-export async function checklistPdf(st: CklState, t: Suhu, sigs: (Img | null)[]): Promise<Uint8Array> {
+export async function checklistPdf(st: CklState, t: Jenis, sigs: (Img | null)[]): Promise<Uint8Array> {
   const def = CKL[t], f = st.fill[t];
   const pages: HTMLCanvasElement[] = [];
   let x!: CanvasRenderingContext2D, y = 0, top = -1;   // top = awal blok berbingkai tebal di halaman ini (-1: tidak ada)

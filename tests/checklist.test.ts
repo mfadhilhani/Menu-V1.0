@@ -9,7 +9,7 @@ test("checklist: butir '~' tidak bernomor, sesuai Excel", () => {
   assert.equal(CKL.Chilled.vehicle.length, 9);
 });
 
-test("checklist: isian bawaan = isi file contoh Excel", () => {
+test("checklist: isian bawaan = arsip PDF terbaru per jenis", () => {
   const s = defaultCkl("2026-12-17");
   assert.equal(s.inspector, "Muhammad Fadhil Hani");
   assert.equal(s.lokasi, "BCP");
@@ -21,11 +21,16 @@ test("checklist: isian bawaan = isi file contoh Excel", () => {
   assert.equal(C.supplier, "Sekurau");
   assert.equal(C.truck, "W 8842 D0");
   assert.deepEqual(C.veh.map((a) => a.v), ["Y", "N", "N", "N", "N", "Y", "N", "N", "N"]);
-  assert.equal(C.veh.filter((a) => a.r === "Menggunakan Pick Up").length, 5);
+  assert.equal(C.veh.filter((a) => a.r === "Menggunakan Pick Up").length, 4);
+  assert.deepEqual(C.sec[0].map((a) => a.v), ["Y", "N/A", "Y", "Y", "Y", "Y", "Y", "Y", "N", ""]);   // Dairy, PDF 28 Des
+  assert.equal(C.sec[0][8].r, "Menggunakan Pick Up");
   assert.deepEqual(C.sec[1].map((a) => a.v), ["Y", "N", "Y", "Y", "Y", "N", "Y", "N", "Y", "Y", "N"]);
   assert.equal(C.sec[1][5].r, "Menggunakan kresek berwarna");
   assert.equal(C.sec[1][7].r, "Dilapisi dengan plastik berwarna");
-  assert.ok([...C.sec[0], ...C.sec[2]].every((a) => !a.v));
+  assert.ok(C.sec[2].every((a) => !a.v));
+  const I = s.fill.Fishery;                                               // Fishery Product: form Frozen, bagian ikan
+  assert.equal(I.supplier, "Ciomas");
+  assert.ok(I.sec[1].every((a) => a.v === "Y") && [...I.sec[0], ...I.sec[2]].every((a) => !a.v));
   const pd = progress(D);
   assert.equal(pd.done, pd.total);                                       // Dry: semua Y
   assert.ok([F, C, D].every((f) => f.tiba === "" && f.po === ""));
@@ -66,7 +71,7 @@ test("checklist: isian tersimpan yang belum pernah diisi memakai isian contoh", 
 });
 
 test("checklist: isian rusak tidak bikin crash, panjang butir tetap", () => {
-  const s = sanitizeCkl({ day: "2026-12-18", fill: { Dry: { veh: [{ v: "X" }, { v: "N" }], sec: "rusak" } } }, "2026-12-18");
+  const s = sanitizeCkl({ day: "2026-12-18", v: 2, fill: { Dry: { veh: [{ v: "X" }, { v: "N" }], sec: "rusak" } } }, "2026-12-18");
   assert.equal(s.fill.Dry.veh.length, CKL.Dry.vehicle.length);
   assert.deepEqual(s.fill.Dry.veh.map((a) => a.v), ["", "N", ""]);
   assert.equal(s.fill.Dry.sec.length, CKL.Dry.sections.length);
@@ -74,11 +79,22 @@ test("checklist: isian rusak tidak bikin crash, panjang butir tetap", () => {
 
 test("checklist: progres menghitung butir terjawab", () => {
   const p = progress(sampleFill("Chilled"));
-  assert.equal(p.done, CKL.Chilled.vehicle.length + CKL.Chilled.sections[1].items.length);
+  assert.equal(p.done, CKL.Chilled.vehicle.length + 9 + CKL.Chilled.sections[1].items.length);
   assert.equal(p.total, CKL.Chilled.vehicle.length + CKL.Chilled.sections.reduce((n, s) => n + s.items.length, 0));
 });
 
 test("checklist: nama PDF mengikuti format arsip", () => {
   assert.equal(cklName("Frozen", "2026-10-18", "BCP"), "20261018_BCP Inspeksi Penerimaan Barang (Frozen Poultry)");
   assert.equal(cklName("Chilled", "2026-10-12", "BCP"), "20261012_BCP Inspeksi Penerimaan Barang (Fresh Raw)");
+  assert.equal(cklName("Fishery", "2026-08-26", "BCP"), "20260826_BCP Inspeksi Penerimaan Barang (Fishery Product)");
+});
+
+test("checklist: isian tersimpan versi lama diganti isian bawaan baru, tanda tangan dan pemeriksa tetap", () => {
+  const s = defaultCkl("2026-12-17");
+  delete s.v; s.inspector = "Budi"; s.ttd[0].nama = "Doni"; s.fill.Chilled.sec[0][0] = { v: "N", r: "x" };
+  const r = sanitizeCkl(JSON.parse(JSON.stringify(s)), "2026-12-17");
+  assert.equal(r.fill.Chilled.sec[0][1].v, "N/A");
+  assert.equal(r.fill.Chilled.sec[0][0].v, "Y");
+  assert.equal(r.inspector, "Budi");
+  assert.equal(r.ttd[0].nama, "Doni");
 });

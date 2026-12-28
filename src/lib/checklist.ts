@@ -29,7 +29,7 @@ const PINTU = "Pintu truk rapat/tidak rusak, dan tidak ditemukan lubang atau cel
 const PADAT = "Susunan produk tidak padat, sesuai dengan kapasitas kendaraan";
 const PALLET = "Lantai kendaraan menggunakan pallet plastik";
 
-export const CKL: Record<Suhu, Ckl> = {
+const BASE: Record<Suhu, Ckl> = {
   Frozen: {
     title: "FROZEN PRODUCT",
     vehicle: [
@@ -146,6 +146,9 @@ export const CKL: Record<Suhu, Ckl> = {
   },
 };
 
+// Jenis checklist: Fishery = form FROZEN PRODUCT yang diisi bagian Fishery Product (penerimaan ikan beku).
+export type Jenis = Suhu | "Fishery";
+export const CKL: Record<Jenis, Ckl> = { ...BASE, Fishery: BASE.Frozen };
 // Nomor tampil tiap butir ("" untuk butir lanjutan) dan teksnya tanpa tanda "~".
 export const numbered = (items: string[]) => {
   let n = 0;
@@ -158,29 +161,33 @@ export type CklFill = { supplier: string; truck: string; po: string; tiba: strin
 export type Signer = { role: string; jab: string; nama: string };
 export type CklState = {
   day: string; date: string; lokasi: string; inspector: string;
-  fill: Record<Suhu, CklFill>;
+  fill: Record<Jenis, CklFill>;
   ttd: Signer[];
+  v?: number;
 };
+// Naikkan saat isian bawaan diganti: isian tersimpan versi lama diganti isian bawaan yang baru (tanda tangan tetap).
+const CKL_V = 2;
 export const SIGN_ROLES = ["Inspeksi oleh,", "Disetujui oleh,", "Diketahui oleh,"];
-// Jawaban dari kode per butir ("Y", "N", lainnya = kosong) dan catatan per nomor urut butir (mulai 0).
+// Jawaban dari kode per butir ("Y", "N", "A" = N/A, lainnya = kosong) dan catatan per nomor urut butir (mulai 0).
 const ansOf = (code: string, n: number, notes: Record<number, string> = {}): Ans[] =>
-  Array.from({ length: n }, (_, i) => ({ v: code[i] === "Y" ? "Y" : code[i] === "N" ? "N" : "", r: notes[i] ?? "" }));
-const fillOf = (t: Suhu, supplier: string, truck: string, veh: string, vehNote: Record<number, string>, secs: [string, Record<number, string>?][]): CklFill => ({
+  Array.from({ length: n }, (_, i) => ({ v: code[i] === "Y" ? "Y" : code[i] === "N" ? "N" : code[i] === "A" ? "N/A" : "", r: notes[i] ?? "" }));
+const fillOf = (t: Jenis, supplier: string, truck: string, veh: string, vehNote: Record<number, string>, secs: [string, Record<number, string>?][]): CklFill => ({
   supplier, truck, po: "", tiba: "", veh: ansOf(veh, CKL[t].vehicle.length, vehNote),
   sec: CKL[t].sections.map((s, i) => ansOf(secs[i]?.[0] ?? "", s.items.length, secs[i]?.[1])),
 });
-// Isian bawaan = isi file contoh Excel DPS (jawaban, catatan, supplier). Bagian yang kosong di contoh tetap kosong.
+// Isian bawaan = arsip PDF penerimaan BCP terbaru per jenis (Frozen Poultry 26 Okt, Fishery Product 26 Agu, Fresh Raw 28 Des 2026).
 // Jam tiba tidak dibawa: terisi otomatis saat surat mulai diisi.
 const PU = "Menggunakan Pick Up";
-export const sampleFill = (t: Suhu): CklFill =>
+export const sampleFill = (t: Jenis): CklFill =>
   t === "Frozen" ? fillOf(t, "Ciomas", "", "NYYYYYYYYY", {}, [["YYYYYYYYYYYY"]])
-  : t === "Chilled" ? fillOf(t, "Sekurau", "W 8842 D0", "YNNNNYNNN", { 0: PU, 1: PU, 2: PU, 6: PU, 8: PU },
-    [[""], ["YNYYYNYNYYN", { 1: PU, 5: "Menggunakan kresek berwarna", 7: "Dilapisi dengan plastik berwarna" }]])
+  : t === "Fishery" ? fillOf(t, "Ciomas", "", "NYYYYYYYYY", {}, [[""], ["YYYYYYYYYY"]])
+  : t === "Chilled" ? fillOf(t, "Sekurau", "W 8842 D0", "YNNNNYNNN", { 0: PU, 2: PU, 6: PU, 8: PU },
+    [["YAYYYYYYN", { 8: PU }], ["YNYYYNYNYYN", { 1: PU, 5: "Menggunakan kresek berwarna", 7: "Dilapisi dengan plastik berwarna" }]])
   : fillOf(t, "", "", "YYY", {}, [["YYYYYYYYYYYY"], ["YYYYYYY"]]);
 const untouched = (f: CklFill) => !f.supplier && !f.truck && !f.po && [...f.veh, ...f.sec.flat()].every((a) => !a.v && !a.r);
 export const defaultCkl = (today: string, lokasi = "BCP"): CklState => ({
-  day: today, date: today, lokasi, inspector: "Muhammad Fadhil Hani",
-  fill: { Frozen: sampleFill("Frozen"), Chilled: sampleFill("Chilled"), Dry: sampleFill("Dry") },
+  day: today, date: today, lokasi, inspector: "Muhammad Fadhil Hani", v: CKL_V,
+  fill: { Frozen: sampleFill("Frozen"), Fishery: sampleFill("Fishery"), Chilled: sampleFill("Chilled"), Dry: sampleFill("Dry") },
   ttd: [{ role: SIGN_ROLES[0], jab: "Storeman", nama: "" }, { role: SIGN_ROLES[1], jab: "HSE-Nutritionist", nama: "" }, { role: SIGN_ROLES[2], jab: "PM-PJO", nama: "" }],
 });
 
@@ -197,22 +204,22 @@ const ans = (raw: unknown, n: number): Ans[] => {
 export function sanitizeCkl(raw: unknown, today: string, lokasi = "BCP"): CklState {
   const d = defaultCkl(today, lokasi);
   if (!raw || typeof raw !== "object") return d;
-  const x = raw as Record<string, unknown>, fresh = x.day !== today;
+  const x = raw as Record<string, unknown>, fresh = x.day !== today, old = x.v !== CKL_V;
   const ttd = Array.isArray(x.ttd) ? x.ttd : [];
   const fill = (x.fill ?? {}) as Record<string, unknown>;
-  const f = (t: Suhu): CklFill => {
+  const f = (t: Jenis): CklFill => {
     const o = (fill[t] ?? {}) as Record<string, unknown>, secs = Array.isArray(o.sec) ? o.sec : [];
     const r: CklFill = {
       supplier: str(o.supplier, 60), truck: str(o.truck, 30), po: fresh ? "" : str(o.po, 40), tiba: fresh ? "" : str(o.tiba, 20),
       veh: ans(o.veh, CKL[t].vehicle.length), sec: CKL[t].sections.map((s, i) => ans(secs[i], s.items.length)),
     };
-    return untouched(r) ? { ...d.fill[t], tiba: r.tiba } : r;
+    return old || untouched(r) ? { ...d.fill[t], po: r.po, tiba: r.tiba } : r;
   };
   return {
     ...d, inspector: str(x.inspector, 60) || d.inspector, lokasi: str(x.lokasi, 40, lokasi) || lokasi,
     ttd: d.ttd.map((s, i) => { const o = (ttd[i] ?? {}) as Record<string, unknown>; return { role: s.role, jab: str(o.jab, 40, s.jab), nama: str(o.nama, 60) }; }),
     date: !fresh && typeof x.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.date) ? x.date : today,
-    fill: { Frozen: f("Frozen"), Chilled: f("Chilled"), Dry: f("Dry") },
+    fill: { Frozen: f("Frozen"), Fishery: f("Fishery"), Chilled: f("Chilled"), Dry: f("Dry") },
   };
 }
 // Jumlah butir terjawab / semua butir untuk satu jenis suhu.
@@ -221,5 +228,5 @@ export const progress = (f: CklFill) => {
   return { done: all.filter((a) => a.v).length, total: all.length };
 };
 // Nama file mengikuti arsip yang sudah ada: "20261018_BCP Inspeksi Penerimaan Barang (Frozen Poultry)".
-const CKL_JENIS: Record<Suhu, string> = { Frozen: "Frozen Poultry", Chilled: "Fresh Raw", Dry: "Dry" };
-export const cklName = (t: Suhu, date: string, site: string) => `${date.replace(/-/g, "")}_${site} Inspeksi Penerimaan Barang (${CKL_JENIS[t]})`;
+export const CKL_JENIS: Record<Jenis, string> = { Frozen: "Frozen Poultry", Fishery: "Fishery Product", Chilled: "Fresh Raw", Dry: "Dry" };
+export const cklName = (t: Jenis, date: string, site: string) => `${date.replace(/-/g, "")}_${site} Inspeksi Penerimaan Barang (${CKL_JENIS[t]})`;
