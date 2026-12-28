@@ -91,7 +91,7 @@ export default function ChecklistPenerimaan({ suhu, site, toast, syncSite, sync 
       // Isian contoh dipakai apa adanya (belum ada yang diubah): jam tiba = sekarang.
       const tiba = f.tiba || nowHM(), s = { ...st, fill: { ...st.fill, [suhu]: { ...f, tiba } } };
       if (!f.tiba) setSt((x) => (x.fill[suhu].tiba ? x : { ...x, fill: { ...x.fill, [suhu]: { ...x.fill[suhu], tiba } } }));
-      const file = new File([new Uint8Array(await checklistPdf(s, suhu, bmps))], `${cklName(suhu, s.date)}.pdf`, { type: "application/pdf" });
+      const file = new File([new Uint8Array(await checklistPdf(s, suhu, bmps))], `${cklName(suhu, s.date, site)}.pdf`, { type: "application/pdf" });
       bmps.forEach((b) => b?.close());
       setPdf(file); saveFile(file);
       toast("PDF diunduh. Kalau tidak terbuka, ketuk \"Buka / bagikan PDF\".");

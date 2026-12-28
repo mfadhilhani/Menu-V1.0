@@ -220,4 +220,6 @@ export const progress = (f: CklFill) => {
   const all = [...f.veh, ...f.sec.flat()];
   return { done: all.filter((a) => a.v).length, total: all.length };
 };
-export const cklName = (t: Suhu, date: string) => `Checklist Penerimaan ${t} ${date}`;
+// Nama file mengikuti arsip yang sudah ada: "20261018_BCP Inspeksi Penerimaan Barang (Frozen Poultry)".
+const CKL_JENIS: Record<Suhu, string> = { Frozen: "Frozen Poultry", Chilled: "Fresh Raw", Dry: "Dry" };
+export const cklName = (t: Suhu, date: string, site: string) => `${date.replace(/-/g, "")}_${site} Inspeksi Penerimaan Barang (${CKL_JENIS[t]})`;

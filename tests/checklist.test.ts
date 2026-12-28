@@ -1,7 +1,7 @@
 // Uji checklist penerimaan: penomoran butir, isian contoh, simpanan per hari, progres.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CKL, defaultCkl, numbered, progress, sampleFill, sanitizeCkl } from "@/lib/checklist";
+import { CKL, cklName, defaultCkl, numbered, progress, sampleFill, sanitizeCkl } from "@/lib/checklist";
 
 test("checklist: butir '~' tidak bernomor, sesuai Excel", () => {
   assert.deepEqual(numbered(CKL.Frozen.vehicle).map((x) => x.no), ["1", "2", "3", "", "4", "5", "6", "7", "8", "9"]);
@@ -76,4 +76,9 @@ test("checklist: progres menghitung butir terjawab", () => {
   const p = progress(sampleFill("Chilled"));
   assert.equal(p.done, CKL.Chilled.vehicle.length + CKL.Chilled.sections[1].items.length);
   assert.equal(p.total, CKL.Chilled.vehicle.length + CKL.Chilled.sections.reduce((n, s) => n + s.items.length, 0));
+});
+
+test("checklist: nama PDF mengikuti format arsip", () => {
+  assert.equal(cklName("Frozen", "2026-10-18", "BCP"), "20261018_BCP Inspeksi Penerimaan Barang (Frozen Poultry)");
+  assert.equal(cklName("Chilled", "2026-10-12", "BCP"), "20261012_BCP Inspeksi Penerimaan Barang (Fresh Raw)");
 });
