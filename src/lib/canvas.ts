@@ -158,9 +158,10 @@ const IND = "#3A3AA0";
 // Tanggal di poster, mis. "Sabtu, 27 Desember 2026" (dt = YYYY-MM-DD dari Info umum).
 export const posterDate = (dt: string) => { const d = dateParts(dt); return `${d.hari}, ${d.d} ${d.m} ${d.y}`; };
 
-export async function drawPoster(cv: HTMLCanvasElement, meal: Meal, slots: SlotView[], brand?: Brand | null, tpl = 0, date = "") {
+// label = pengganti tulisan nama waktu makan di template tema (desain asli tidak punya tulisan itu).
+export async function drawPoster(cv: HTMLCanvasElement, meal: Meal, slots: SlotView[], brand?: Brand | null, tpl = 0, date = "", label = "") {
   const th = THEMES[tpl - 1];
-  if (th) { await Promise.all([loadFonts(), document.fonts.load(`400 120px "Archivo Black"`, "MENU").catch(() => {})]); return drawThemed(cv, meal, slots, th, brand, date); }
+  if (th) { await Promise.all([loadFonts(), document.fonts.load(`400 120px "Archivo Black"`, "MENU").catch(() => {})]); return drawThemed(cv, meal, slots, th, brand, date, label); }
   const [bg] = await Promise.all([loadSrc(meal === "Breakfast" ? "/assets/poster-breakfast.png" : "/assets/poster-dinner.jpg"), loadFonts()]);
   const n = Math.max(0, Math.min(EXTRA_MAX, slots.length - SLOT_COUNT[meal]));
   cv.width = bg.naturalWidth; cv.height = bg.naturalHeight + (n ? (meal === "Breakfast" ? BF_BAND[n] : DN_SHIFT) : 0);
@@ -230,7 +231,7 @@ const THEMES: Theme[] = [
 ];
 export const TEMPLATE_NAMES = ["Desain asli (bawaan)", ...THEMES.map((t) => t.name)];
 
-async function drawThemed(cv: HTMLCanvasElement, meal: Meal, slots: SlotView[], th: Theme, brand?: Brand | null, date = "") {
+async function drawThemed(cv: HTMLCanvasElement, meal: Meal, slots: SlotView[], th: Theme, brand?: Brand | null, date = "", label = "") {
   const bf = meal === "Breakfast", W = 1414, n = Math.max(slots.length, 1), cols = bf ? 2 : 3, rows = Math.ceil(n / cols);
   const HEAD = date ? 530 : 480, FOOT = 190, M = 60, cw = (W - 2 * M) / cols, ch = bf ? 570 : 610;
   cv.width = W; cv.height = HEAD + rows * ch + FOOT;
@@ -241,7 +242,8 @@ async function drawThemed(cv: HTMLCanvasElement, meal: Meal, slots: SlotView[], 
   const site = brand?.site?.trim() || "BCP", st = /^site\b/i.test(site) ? site : `Site ${site}`;
   X.textAlign = "center"; X.textBaseline = "middle";
   X.fillStyle = th.accent; fit(X, "MENU", (fs) => `400 ${fs}px ${HEAVY}`, 180, W - 2 * M, 80, 6); X.fillText("MENU", W / 2, 250);
-  X.fillStyle = th.ink; X.font = `700 66px ${TF}`; X.fillText(meal.toUpperCase(), W / 2, 372);
+  const lb = (label.trim() || meal).toUpperCase();
+  X.fillStyle = th.ink; fit(X, lb, (fs) => `700 ${fs}px ${TF}`, 66, W - 2 * M, 30, 2); X.fillText(lb, W / 2, 372);
   X.font = `400 40px ${DF}`; fit(X, st, (fs) => `400 ${fs}px ${DF}`, 40, W - 2 * M, 24, 2); X.fillText(st, W / 2, 432);
   if (date) { X.font = `700 38px ${DF}`; X.fillText(date, W / 2, 486); }
 
@@ -358,12 +360,14 @@ export function gridSheet(cards: HTMLCanvasElement[], perRow: number, gap: numbe
 // ---------- kartu landscape + kolase ----------
 const CB = { cx: 514, cy: 733.5, r: 367.5, dx: 905.5, dy: 588, dr: 153.5, bx: 162, by: 1011, bw: 719, bh: 151, rx: 1173, ry: 447, rw: 359, rh: 640 };
 // tpl 0 = kartu asli dari desainer; 1-3 = tema yang sama dengan template poster (posisi isi tidak berubah).
-export async function landscapeCard(p: SlotView, brand?: Brand | null, tpl = 0) {
-  const th = THEMES[tpl - 1];
-  const sc = 1200 / 1748, c = document.createElement("canvas"); c.width = 1200; c.height = Math.round(1240 * sc);
+// wide (hanya tema) = kartu 16:9 untuk video TV: latar dan logo memenuhi layar, isi kartu tetap di tengah.
+export async function landscapeCard(p: SlotView, brand?: Brand | null, tpl = 0, wide = false) {
+  const th = THEMES[tpl - 1], LW = th && wide ? (1240 * 16) / 9 : 1748;
+  const sc = 1200 / 1748, c = document.createElement("canvas"); c.width = Math.round(LW * sc); c.height = Math.round(1240 * sc);
   const X = ctx2d(c); X.scale(sc, sc); X.imageSmoothingQuality = "high";
   if (th) {
-    await themeBg(X, 1748, 1240, th, brand, 60, 40, 170);
+    await themeBg(X, LW, 1240, th, brand, 60, 40, 170);
+    X.translate((LW - 1748) / 2, 0);
     X.fillStyle = th.card; X.beginPath(); X.arc(CB.cx, CB.cy, CB.r + 16, 0, Math.PI * 2); X.fill();
     X.lineWidth = 10; X.strokeStyle = th.accent; X.stroke();
     if (!p.img) { X.save(); X.globalAlpha = 0.2; X.fillStyle = th.deco; X.beginPath(); X.arc(CB.cx, CB.cy, CB.r, 0, Math.PI * 2); X.fill(); X.restore(); }
@@ -465,11 +469,35 @@ export async function tvEnd(brand?: Brand | null) {
   return c;
 }
 // Urutan video: sampul, kartu tiap menu (yang punya nama atau foto, sama seperti kolase), penutup.
-export async function tvFrames(items: SlotView[], info: { jenis: string; site: string; date?: string }, brand?: Brand | null) {
-  const cards: HTMLCanvasElement[] = [];
-  for (const p of items.filter((p) => p.name.trim() || p.img)) cards.push(tvFrame(await landscapeCard(p, brand)));
+// tpl = desain poster kode warna yang dipilih (0 = asli, 1-3 = tema): kartu, sampul dan penutup ikut desain itu.
+export async function tvFrames(items: SlotView[], info: { jenis: string; site: string; date?: string; label?: string }, brand?: Brand | null, tpl = 0) {
+  const th = THEMES[tpl - 1], cards: HTMLCanvasElement[] = [];
+  for (const p of items.filter((p) => p.name.trim() || p.img)) cards.push(tvFrame(await landscapeCard(p, brand, tpl, !!th)));
   if (!cards.length) return [];
-  return [await tvCover(info.jenis, info.site, brand, info.date), ...cards, await tvEnd(brand)];
+  if (!th) return [await tvCover(info.jenis, info.site, brand, info.date), ...cards, await tvEnd(brand)];
+  return [await themedTv(th, brand, info), ...cards, await themedTv(th, brand)];
+}
+// Sampul (info diisi) atau penutup (info kosong) bertema: latar dan logo sama dengan kartu, tulisan memakai warna tema.
+async function themedTv(th: Theme, brand: Brand | null | undefined, info?: { jenis: string; site: string; date?: string; label?: string }) {
+  await document.fonts.load(`400 120px "Archivo Black"`, "MENU").catch(() => {});
+  const c = document.createElement("canvas"); c.width = TV_W; c.height = TV_H;
+  const X = ctx2d(c); X.imageSmoothingQuality = "high";
+  await themeBg(X, TV_W, TV_H, th, brand, 80, 50, 150);
+  X.textAlign = "center"; X.textBaseline = "middle";
+  if (!info) {
+    X.fillStyle = th.accent; fit(X, "Selamat Menikmati", (fs) => `italic 700 ${fs}px ${TF}`, 170, TV_W - 200, 60, 4);
+    X.fillText("Selamat Menikmati", TV_W / 2, TV_H / 2 + 60);
+    return c;
+  }
+  X.fillStyle = th.accent; fit(X, "MENU", (fs) => `400 ${fs}px ${HEAVY}`, 240, TV_W - 200, 80, 6); X.fillText("MENU", TV_W / 2, 360);
+  X.fillStyle = th.ink;
+  const lb = (info.label ?? "").trim().toUpperCase(), j = info.jenis.trim();
+  if (lb) { fit(X, lb, (fs) => `700 ${fs}px ${TF}`, 110, TV_W - 200, 40, 4); X.fillText(lb, TV_W / 2, 545); }
+  if (j) { fit(X, j, (fs) => `400 ${fs}px ${DF}`, 60, TV_W - 200, 28, 2); X.fillText(j, TV_W / 2, 655); }
+  const st = ("Site " + info.site.trim()).toUpperCase();
+  fit(X, st, (fs) => `400 ${fs}px ${DF}`, 56, TV_W - 200, 28, 2); X.fillText(st, TV_W / 2, 745);
+  if (info.date) { fit(X, info.date, (fs) => `700 ${fs}px ${DF}`, 52, TV_W - 200, 24, 2); X.fillText(info.date, TV_W / 2, 835); }
+  return c;
 }
 
 // ---------- kolase foto ----------

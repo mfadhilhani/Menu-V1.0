@@ -27,6 +27,8 @@ export type State = {
   md: Record<MealKey, MealData>;
   tema?: string;                      // nama menu untuk jenis selain Reguler, mis. "Mie Aceh" -> "Tematik Mie Aceh"
   pm?: PM;                            // isian form Gramasi Packmeal (lib/gramasi.ts)
+  fn?: string;                        // nama pelaksana di Food Sample Record (lib/foodSample.ts)
+  pl?: Record<string, string>;        // tulisan pengganti BREAKFAST/DINNER (poster tema & sampul video tema); kosong = nama waktu makan. Tidak terbawa ke hari berikutnya (lib/local.ts)
   pt?: Record<string, number>;        // desain: "<Meal>" = poster biasa, "<Meal>-kolase" = poster kode warna; 0 = asli (bawaan), 1-3 = tema (lib/canvas.ts)
   days?: Days;                        // isian menu tanggal lain (lib/days.ts)
   img?: ImgMap;                       // daftar gambar yang tersinkron lewat Vercel Blob (lihat lib/imgsync.ts)

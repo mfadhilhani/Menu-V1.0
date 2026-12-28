@@ -64,7 +64,7 @@ export function loadDraft(site: string, sxi: string, tab: State["tab"]): { state
   const ks = st.tfFmt === undefined && st.ks === KS[1] ? KS[2] : typeof st.ks === "string" ? st.ks : fresh.ks;
   if (stale) {
     const keep: Partial<State> = {};
-    (["jn", "zona", "ksite", "camp", "rule", "tfFmt", "pt"] as const).forEach((k) => { if (st[k] !== undefined) (keep as Record<string, unknown>)[k] = st[k]; });
+    (["jn", "zona", "ksite", "camp", "rule", "tfFmt", "pt", "fn"] as const).forEach((k) => { if (st[k] !== undefined) (keep as Record<string, unknown>)[k] = st[k]; });
     // Isian menu hari sebelumnya disimpan per tanggal (7 hari); isian hari ini dibuka kalau sudah diisi lebih dulu.
     const { open, days } = rollDays(st, workDay());
     // Foto poster bertanggal tetap tersinkron selama masa simpannya; foto harian lainnya dimulai kosong seperti biasa.

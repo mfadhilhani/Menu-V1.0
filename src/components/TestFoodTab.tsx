@@ -7,6 +7,7 @@ import NameInput from "./NameInput";
 import { useSendGuard } from "./SendGuard";
 import { SortableList } from "./Sortable";
 import TfCollage from "./TfCollage";
+import FoodSample from "./FoodSample";
 import Organoleptik from "./Organoleptik";
 
 type SetList = (fn: (l: TF[]) => TF[]) => void;
@@ -121,6 +122,7 @@ export default function TestFoodTab({ s, up, setList, sync, copy, wa, toast, ns,
       </section>
       <TfCollage text={text} date={s.dt} toast={toast} ns={ns} meal={s.meal} />
       {fmt === 2 && <Organoleptik s={s} site={site} sync={imgSync} toast={toast} />}
+      {fmt === 2 && <FoodSample s={s} up={up} site={site} sync={imgSync} toast={toast} />}
     </>
   );
 }

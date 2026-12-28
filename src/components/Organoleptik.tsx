@@ -46,7 +46,7 @@ function SignPad({ onDone, onCancel }: { onDone: (f: File) => void; onCancel: ()
 
 // Latar kertas dibuat transparan dan gambar dipotong pas coretan, supaya tanda tangan mengisi kotaknya di form.
 // Dipakai saat menyimpan dan lagi saat membuat file, jadi tanda tangan yang tersimpan sebelum perbaikan ini ikut rapi.
-function trimSig(src: CanvasImageSource, w: number, h: number): HTMLCanvasElement | null {
+export function trimSig(src: CanvasImageSource, w: number, h: number): HTMLCanvasElement | null {
   const k = Math.min(1, 1200 / Math.max(w, h));
   const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
   const X = c.getContext("2d", { willReadFrequently: true })!;
@@ -64,21 +64,21 @@ async function cleanSig(f: File): Promise<File | null> {
   return b ? new File([b], "ttd.png", { type: "image/png" }) : null;
 }
 
-type Sig = ReturnType<typeof useSyncedImg>;
-function Signer({ i, t, toast }: { i: number; t: Sig; toast: (m: string) => void }) {
+export type Sig = ReturnType<typeof useSyncedImg>;
+export function Signer({ i, t, toast, label = ORG_ROLES[i] }: { i: number; t: Sig; toast: (m: string) => void; label?: string }) {
   const [pad, setPad] = useState(false), [del, setDel] = useState(false);
   const put = async (f?: File) => {
     if (!f) return;
     const g = await cleanSig(f).catch(() => null);
     if (!g) { toast("Coretan tanda tangan tidak terlihat. Pakai foto tinta gelap di kertas terang."); return; }
-    const err = await t.set(g); toast(err || `Tanda tangan ${ORG_ROLES[i]} disimpan`); setPad(false); };
+    const err = await t.set(g); toast(err || `Tanda tangan ${label} disimpan`); setPad(false); };
   return (
     <div className="ck-signer">
-      <b>{ORG_ROLES[i]}</b>
+      <b>{label}</b>
       {pad ? <SignPad onDone={put} onCancel={() => setPad(false)} /> : (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {t.data ? <img data-zoom src={t.data} alt={`Tanda tangan ${ORG_ROLES[i]}`} /> : <div className="ck-nosig">Belum ada tanda tangan</div>}
+          {t.data ? <img data-zoom src={t.data} alt={`Tanda tangan ${label}`} /> : <div className="ck-nosig">Belum ada tanda tangan</div>}
           <div className="acts" style={{ marginTop: 4 }}>
             <button type="button" disabled={t.busy} onClick={() => setPad(true)}>✍️ Tanda tangan di layar</button>
             <label className="hv-btn ghost">Unggah gambar<input className="hv-vh" type="file" accept="image/*" onChange={(e) => { void put(e.target.files?.[0]); e.target.value = ""; }} /></label>
@@ -92,20 +92,20 @@ function Signer({ i, t, toast }: { i: number; t: Sig; toast: (m: string) => void
   );
 }
 
-async function toPng(c: HTMLCanvasElement): Promise<SigPng> {
+export async function toPng(c: HTMLCanvasElement): Promise<SigPng> {
   const b = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
   if (!b) throw new Error("Tanda tangan tidak bisa dibaca");
   return { png: new Uint8Array(await b.arrayBuffer()), w: c.width, h: c.height };
 }
 
 // Cetak langsung dari pratinjau: lembar digambar tajam (3 px/pt) di iframe tersembunyi, A4 mendatar tanpa margin.
-async function printSheet(src: string) {
+export async function printSheet(src: string, title = "Organoleptic Test", size = "A4 landscape") {
   const f = document.createElement("iframe");
   f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
   document.body.appendChild(f);
   const d = f.contentDocument!;
   d.open();
-  d.write(`<!doctype html><title>Organoleptic Test</title><style>@page{size:A4 landscape;margin:0}html,body{margin:0}img{display:block;width:100%;height:auto}</style><img src="${src}">`);
+  d.write(`<!doctype html><title>${title}</title><style>@page{size:${size};margin:0}html,body{margin:0}img{display:block;width:100%;height:auto}</style><img src="${src}">`);
   d.close();
   const img = d.querySelector("img")!;
   await (img.complete ? Promise.resolve() : new Promise((r) => { img.onload = r; img.onerror = r; }));

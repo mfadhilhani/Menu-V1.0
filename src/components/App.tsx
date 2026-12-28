@@ -281,7 +281,7 @@ export default function App() {
   const doReset = async () => {
     const cur = sRef.current;
     resetting.current = true;
-    const fresh: State = { ...initState(cur.site, cur.sxi), tab: cur.tab, jn: cur.jn, zona: cur.zona, ksite: cur.ksite, camp: cur.camp, rule: cur.rule, tfFmt: cur.tfFmt, pt: cur.pt, days: cur.days, ks: KS[cur.tfFmt === 1 ? 1 : 2], tema: "", pm: pmDefault(pmOf(cur).meal),
+    const fresh: State = { ...initState(cur.site, cur.sxi), tab: cur.tab, jn: cur.jn, zona: cur.zona, ksite: cur.ksite, camp: cur.camp, rule: cur.rule, tfFmt: cur.tfFmt, pt: cur.pt, fn: cur.fn, days: cur.days, ks: KS[cur.tfFmt === 1 ? 1 : 2], tema: "", pm: pmDefault(pmOf(cur).meal),
       img: Object.fromEntries(Object.entries(cur.img ?? {}).filter(([k]) => /\d{4}-\d{2}-\d{2}:/.test(k) && !k.includes(cur.dt + ":"))) };
     saveDraft(fresh, workDay(), meta.current); // "base" tidak diubah, jadi setelah dimuat ulang pola ini terkirim sebagai perubahan
     await idbClear(ns, cur.dt);

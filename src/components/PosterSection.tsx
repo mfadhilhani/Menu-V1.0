@@ -23,6 +23,7 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
   const slots = cur(s).slots, set = setSlots;
   const tplOf = (k: string) => Math.min(TEMPLATE_NAMES.length - 1, Math.max(0, Math.round(s.pt?.[k] ?? 0)));
   const tpl = tplOf(meal), tplK = tplOf(meal + "-kolase");
+  const label = s.pl?.[meal] ?? "";
   const picker = (k: string, cur: number, what: string) => (
     <>
       <p className="hint" style={{ margin: "0 0 6px" }}>Pilih desain {what} {meal}:</p>
@@ -60,7 +61,7 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
     let dead = false, pre: ReturnType<typeof setTimeout> | undefined;
     const t = setTimeout(async () => {
       try {
-        if (poster.current) await drawPoster(poster.current, meal, views, brand, tpl, posterDate(s.dt));
+        if (poster.current) await drawPoster(poster.current, meal, views, brand, tpl, posterDate(s.dt), label);
         const hk = !!kolase.current && (await drawKolase(kolase.current, views, brand, tplK, posterDate(s.dt)));
         setHasKolase(hk);
         // File kiriman disiapkan sekarang: menu bagikan HP harus dibuka langsung dari ketukan tombol Kirim.
@@ -74,7 +75,7 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
     }, 150);
     // Isian berubah: kiriman video lama dihentikan supaya tidak berebut sinyal dengan kiriman baru.
     return () => { dead = true; clearTimeout(t); clearTimeout(pre); job.current?.ac.abort(); job.current = null; };
-  }, [meal, slots, photos.map, brand, ns, tpl, tplK, s.dt]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [meal, slots, photos.map, brand, ns, tpl, tplK, s.dt, label]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- simpanan foto per nama menu ----------
   // Foto yang dipasang untuk suatu menu disimpan dengan kunci nama menu itu, dan dipasang lagi otomatis saat nama
@@ -120,9 +121,9 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
   // Supaya tombol langsung memberi hasil, video sudah mulai dibuat diam-diam beberapa detik setelah isian/foto berhenti
   // berubah (job.gen = versi isian saat dibuat). Tombol tinggal memakai hasil itu, atau menunggu sisanya.
   const gen = useRef(0), job = useRef<{ gen: number; p: Promise<File>; ac: AbortController } | null>(null);
-  const buildVideo = async (views: SlotView[], meta: { jenis: string; site: string; date: string }, name: string, signal: AbortSignal): Promise<File> => {
+  const buildVideo = async (views: SlotView[], meta: { jenis: string; site: string; date: string; label: string }, name: string, signal: AbortSignal): Promise<File> => {
     // Kartu digambar 1920x1080 lalu dikecilkan ke ukuran video (720p): kiriman lebih kecil, server tidak perlu mengecilkan.
-    const frames = (await tvFrames(views, meta, brand)).map((c) => {
+    const frames = (await tvFrames(views, meta, brand, tplK)).map((c) => {
       const d = document.createElement("canvas"); d.width = 1280; d.height = 720;
       const x = d.getContext("2d")!; x.imageSmoothingQuality = "high"; x.drawImage(c, 0, 0, d.width, d.height);
       return d;
@@ -147,7 +148,7 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
     const g = gen.current;
     if (job.current?.gen !== g) {
       const ac = new AbortController();
-      const p = buildVideo(mkViews(), { jenis: s.jn, site: siteName(s), date: posterDate(s.dt) }, `video-menu-${meal.toLowerCase()}-${s.dt}.mp4`, ac.signal);
+      const p = buildVideo(mkViews(), { jenis: s.jn, site: siteName(s), date: posterDate(s.dt), label: label || meal }, `video-menu-${meal.toLowerCase()}-${s.dt}.mp4`, ac.signal);
       p.catch(() => {});                           // hasil latar yang gagal dicoba lagi saat tombol diketuk
       job.current = { gen: g, p, ac };
     }
@@ -251,6 +252,11 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
       {brand && <div className="note">Poster, kolase, dan video memakai tulisan <b>Site {brand.site}</b>{brand.logo ? " dan logo site ini" : " tanpa logo DH (unggah logo di Info umum kalau ada)"}.</div>}
       <h3 className="ph">Poster biasa</h3>
       {picker(meal, tpl, "poster")}
+      {(tpl > 0 || tplK > 0) && (
+        <label className="hint" style={{ display: "block", margin: "8px 0" }}>Tulisan di bawah MENU (poster tema dan sampul video tema). Kosongkan untuk memakai "{meal.toUpperCase()}"; besok kembali otomatis.
+          <input maxLength={30} placeholder={meal.toUpperCase()} value={label} onChange={(e) => up({ pl: { ...s.pl, [meal]: e.target.value } })} />
+        </label>
+      )}
       <canvas ref={poster} className="cvs narrow" />
       <h3 className="ph">Poster kode warna (kolase)</h3>
       {hasKolase && picker(meal + "-kolase", tplK, "poster kode warna")}
