@@ -135,6 +135,12 @@ export function num(s: string | number | null | undefined): number | null {
 // Ikon makanan (pemilihan otomatis dan daftar pilihan) ada di icons.ts.
 export { icon, ICON_CHOICES, ICON_GROUPS } from "./icons";
 
+// "BCP" -> "Site BCP"; "Site Tambang ABC" tetap (tidak jadi "Site Site Tambang ABC").
+export function siteLabel(nama: string, kata = "Site") {
+  const n = nama.trim().replace(/\s+/g, " ");
+  if (!n) return "";
+  return /^site\b/i.test(n) ? n : `${kata} ${n}`;
+}
 // Kunci site: dipakai untuk memisahkan isian, logo, dan sinkronisasi per site ("BCP" -> "bcp", "KM 35" -> "km 35").
 export const siteKeyOf = (name: string) => norm(name).slice(0, 40).trim();
 

@@ -1,4 +1,5 @@
 "use client";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Brand } from "@/lib/canvas";
 import { idbClear } from "@/lib/idb";
@@ -15,22 +16,26 @@ import { addDays, KEEP, switchDay } from "@/lib/days";
 import ComboInput from "./ComboInput";
 import Confirm, { Ask } from "./Confirm";
 import { useFoods } from "./FoodsContext";
-import KaloriTab from "./KaloriTab";
 import Login from "./Login";
-import AdminPanel from "./AdminPanel";
 import AkunBar from "./AkunBar";
 import Tour, { TOUR_KEY } from "./Tour";
 import Zoom from "./Zoom";
 import { SendGuard } from "./SendGuard";
-import PhotoLibSection from "./PhotoLibSection";
-import RiwayatTab from "./RiwayatTab";
-import Gramasi from "./harian/Gramasi";
 import HarianTab, { HarianSub, loadSub, saveSub } from "./harian/HarianTab";
-import LaporanTab from "./harian/LaporanTab";
-import ScanTab from "./harian/ScanTab";
-import TerimaTab from "./harian/TerimaTab";
 import TestFoodTab from "./TestFoodTab";
+// TerimaTab tetap diimpor biasa: modul Checklist mendaftarkan isiannya ke sinkron Harian (lib/docsync) sejak awal,
+// kalau tidak, kiriman sinkron dari perangkat ini tidak membawa isian Checklist.
+import TerimaTab from "./harian/TerimaTab";
 import { SyncMeta, useDraftSync } from "./useDraftSync";
+
+// Tab selain Test Food diunduh terpisah saat pertama dibuka, supaya halaman awal lebih ringan di HP.
+const KaloriTab = dynamic(() => import("./KaloriTab"));
+const AdminPanel = dynamic(() => import("./AdminPanel"));
+const PhotoLibSection = dynamic(() => import("./PhotoLibSection"));
+const RiwayatTab = dynamic(() => import("./RiwayatTab"));
+const Gramasi = dynamic(() => import("./harian/Gramasi"));
+const LaporanTab = dynamic(() => import("./harian/LaporanTab"));
+const ScanTab = dynamic(() => import("./harian/ScanTab"));
 
 type Tab = State["tab"];
 // Navigasi dua tingkat: bar bawah (3 kelompok) dan deretan tombol kecil di dalam kelompok.
@@ -133,6 +138,11 @@ export default function App() {
 
   // ---------- site dan sinkronisasi ----------
   const key = siteKey(s), bcp = isDefaultSite(s), name = siteName(s);
+  // Tab Harian, Terima, Scan baru dipasang saat pertama dibuka (bukan untuk semua user sejak awal),
+  // lalu tetap terpasang tersembunyi supaya isiannya tidak hilang saat pindah tab. Laporan (BCP) tetap sejak awal: pergantian harinya berjalan dari situ.
+  const [seen, setSeen] = useState<string[]>([]);
+  useEffect(() => { setSeen((x) => (x.includes(s.tab) ? x : [...x, s.tab])); }, [s.tab]);
+  const once = (t: string) => s.tab === t || seen.includes(t);
   const ns = bcp || !key ? "" : key + "|";         // awalan kunci foto, supaya foto tiap site tidak tercampur di perangkat ini
   const onRemote = useCallback((dev: string) => toast(`Isian diperbarui dari ${dev || "perangkat lain"}`), [toast]);
   const { status: syncSt, syncNow, flush } = useDraftSync({ s, setS, loaded, authed, enabled: prefs.sync, site: key, day, meta, onMeta: persist, onRemote });
@@ -455,10 +465,10 @@ export default function App() {
                 <PhotoLibSection toast={toast} confirm={setAsk} />
               </>
             )}
-            <div hidden={s.tab !== "har"}><HarianTab toast={toast} sub={hSub} lap={bcp} /></div>
+            {once("har") && <div hidden={s.tab !== "har"}><HarianTab toast={toast} sub={hSub} lap={bcp} /></div>}
             {bcp && <div hidden={s.tab !== "lap"}><LaporanTab toast={toast} ns={ns} go={(x) => { setHSub(x); up({ tab: "har" }); window.scrollTo({ top: 0 }); }} /></div>}
-            <div hidden={s.tab !== "trm"}><TerimaTab toast={toast} syncSite={key || "bcp"} sync={prefs.sync && !!authed} /></div>
-            <div hidden={s.tab !== "scn"}><ScanTab toast={toast} openForm={(id) => { setHSub(id); up({ tab: "har" }); window.scrollTo({ top: 0 }); }} /></div>
+            {once("trm") && <div hidden={s.tab !== "trm"}><TerimaTab toast={toast} syncSite={key || "bcp"} sync={prefs.sync && !!authed} /></div>}
+            {once("scn") && <div hidden={s.tab !== "scn"}><ScanTab toast={toast} openForm={(id) => { setHSub(id); up({ tab: "har" }); window.scrollTo({ top: 0 }); }} /></div>}
           </div>
         )}
       </main>

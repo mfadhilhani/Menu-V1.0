@@ -35,8 +35,8 @@ function Items({ items, ans, set, id }: { items: string[]; ans: Ans[]; set: (i: 
   );
 }
 
-type Props = { suhu: Suhu; site: string; toast: (m: string) => void; syncSite: string; sync: boolean };
-export default function ChecklistPenerimaan({ suhu, site, toast, syncSite, sync }: Props) {
+type Props = { suhu: Suhu; ikanSaja?: boolean; site: string; toast: (m: string) => void; syncSite: string; sync: boolean };
+export default function ChecklistPenerimaan({ suhu, ikanSaja = false, site, toast, syncSite, sync }: Props) {
   const [st, setSt] = useState<CklState>(() => sanitizeCkl(null, todayStr(), site));
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -60,7 +60,9 @@ export default function ChecklistPenerimaan({ suhu, site, toast, syncSite, sync 
   }, [k]);
 
   // Frozen punya dua isian: Frozen Poultry (bawaan) dan Fishery Product (ikan beku).
-  const [ikan, setIkan] = useState(false);
+  const [ikan, setIkan] = useState(ikanSaja);
+  // Barang Frozen yang dicentang di atas hanya Ikan: checklist ikut pindah ke Fishery Product (masih bisa diganti).
+  useEffect(() => { setIkan(ikanSaja); }, [ikanSaja]);
   const j: Jenis = suhu === "Frozen" && ikan ? "Fishery" : suhu;
   const f = st.fill[j], def = CKL[j], pg = progress(f);
   const up = (p: Partial<CklState>) => { setPdf(null); setSt((x) => ({ ...x, ...p })); };

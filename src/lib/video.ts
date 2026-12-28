@@ -75,7 +75,7 @@ function run(bin: string, args: string[], ms: number) {
 }
 
 // frames: isi file gambar (JPEG/PNG) berurutan. Mengembalikan isi MP4.
-export async function makeMp4(frames: { data: Buffer; ext: string }[], sec: number, timeoutMs = 50000) {
+export async function makeMp4(frames: { data: Buffer; ext: string }[], sec: number, timeoutMs = 110000) {
   const dir = await mkdtemp(join(tmpdir(), "tfvid-"));
   try {
     const files = await Promise.all(frames.map(async (f, i) => {

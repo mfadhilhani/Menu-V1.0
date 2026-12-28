@@ -2,8 +2,7 @@
 import type { Days } from "./days";
 import type { PM } from "./gramasi";
 import type { ImgMap } from "./imgref";
-import { siteLabel } from "./site";
-import { dateParts, fmt, icon, num, pad, siteKeyOf, toTitle } from "./text";
+import { dateParts, fmt, icon, num, pad, siteKeyOf, siteLabel, toTitle } from "./text";
 
 // k = keterangan bebas (format lama, mis. "Ok"). Format baru, nilai 1-5 (bawaan 5): sc = Rasa, st = Tampilan, sh = Higiene.
 export type TF = { id: string; n: string; k: string; sc?: number; st?: number; sh?: number; sid?: string };

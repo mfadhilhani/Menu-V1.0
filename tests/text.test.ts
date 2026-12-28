@@ -1,7 +1,13 @@
 // Uji karakterisasi src/lib/text.ts: mengunci perilaku yang sudah benar sebelum V2.0 diubah.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dateParts, fmt, icon, mealByHour, norm, num, similar, toTitle, typoOnly, workDay } from "@/lib/text";
+import { dateParts, fmt, icon, mealByHour, norm, num, similar, siteLabel, toTitle, typoOnly, workDay } from "@/lib/text";
+
+test("siteLabel: awalan 'Site' tidak ditulis ganda", () => {
+  assert.equal(siteLabel("BCP"), "Site BCP");
+  assert.equal(siteLabel("Site Tambang ABC"), "Site Tambang ABC");
+  assert.equal(siteLabel("site tambang"), "site tambang");
+});
 
 test("toTitle: kapital tiap kata, singkatan dan merek dipertahankan", () => {
   assert.equal(toTitle("nasi putih"), "Nasi Putih");

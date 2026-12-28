@@ -3,7 +3,8 @@ import { guard } from "@/lib/auth";
 import { makeMp4, VIDEO } from "@/lib/video";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+// 10 kartu x 15 detik bisa makan >50 detik di 1 core: beri ruang sampai 2 menit.
+export const maxDuration = 120;
 
 // Terima gambar kartu (multipart: frames[] + sec), kembalikan MP4 untuk TV.
 export async function POST(req: NextRequest) {

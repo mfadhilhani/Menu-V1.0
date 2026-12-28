@@ -91,7 +91,7 @@ export default function TerimaTab({ toast, syncSite, sync }: { toast: (m: string
           })}
         </div>
       )))}
-      <ChecklistPenerimaan suhu={cur} site={s} toast={toast} syncSite={syncSite} sync={sync} />
+      <ChecklistPenerimaan suhu={cur} ikanSaja={on.includes(gid("Frozen", "ikan")) && !on.includes(gid("Frozen", "poultry"))} site={s} toast={toast} syncSite={syncSite} sync={sync} />
       {aktif.length > 0 && (
         <div className="hv-sticky">
           <button type="button" className="hv-wa" disabled={siap.length === 0} onClick={next}>Kirim berikutnya{siap.length ? ` (${siap.length})` : ""}</button>
