@@ -6,7 +6,6 @@ import { idbClear } from "@/lib/idb";
 import { DEFAULT_PREFS, initState, loadDraft, loadPrefs, Prefs, saveDraft, savePrefs } from "@/lib/local";
 import { useSiteLogo } from "@/lib/logo";
 import { JENIS } from "@/lib/options";
-import { pmDefault, pmOf } from "@/lib/gramasi";
 import { bindDocSync } from "@/lib/docsync";
 import { applyRemote, bindImgSync } from "@/lib/imgsync";
 import { setPhotoServer } from "@/lib/photolib";
@@ -102,7 +101,7 @@ export default function App() {
   useEffect(() => { if (loaded) savePrefs({ ...prefs, tab: s.tab, site: s.site, sxi: s.sxi }); }, [loaded, prefs, s.tab, s.site, s.sxi]);
 
   const up = useCallback((p: Partial<State>) => setS((x) => ({ ...x, ...p })), []);
-  // meal: waktu makan yang diubah (bawaan: yang dipilih di Info umum). Gramasi memakai Lunch/Supper miliknya sendiri.
+  // meal: waktu makan yang diubah (bawaan: yang dipilih di Info umum). Gramasi juga mengikuti Info umum (Lunch/Supper).
   const setMD = useCallback((fn: (d: MealData, m: MealKey) => MealData, meal?: MealKey) => setS((x) => { const m = (meal ?? (x.meal in x.md ? x.meal : "Breakfast")) as MealKey; return { ...x, md: { ...x.md, [m]: fn(x.md[m], m) } }; }), []);
   const setList = useCallback((k: "menu" | "snack" | "buah") => (fn: (l: TF[]) => TF[]) => setMD((d) => ({ ...d, [k]: fn(d[k]) })), [setMD]);
   const setSlots = useCallback((fn: (l: Slot[]) => Slot[]) => setMD((d) => ({ ...d, slots: fn(d.slots) })), [setMD]);
@@ -281,7 +280,7 @@ export default function App() {
   const doReset = async () => {
     const cur = sRef.current;
     resetting.current = true;
-    const fresh: State = { ...initState(cur.site, cur.sxi), tab: cur.tab, jn: cur.jn, zona: cur.zona, ksite: cur.ksite, camp: cur.camp, rule: cur.rule, tfFmt: cur.tfFmt, pt: cur.pt, fn: cur.fn, days: cur.days, ks: KS[cur.tfFmt === 1 ? 1 : 2], tema: "", pm: pmDefault(pmOf(cur).meal),
+    const fresh: State = { ...initState(cur.site, cur.sxi), tab: cur.tab, jn: cur.jn, zona: cur.zona, ksite: cur.ksite, camp: cur.camp, rule: cur.rule, tfFmt: cur.tfFmt, pt: cur.pt, fn: cur.fn, days: cur.days, ks: KS[cur.tfFmt === 1 ? 1 : 2], tema: "", pm: undefined,
       img: Object.fromEntries(Object.entries(cur.img ?? {}).filter(([k]) => /\d{4}-\d{2}-\d{2}:/.test(k) && !k.includes(cur.dt + ":"))) };
     saveDraft(fresh, workDay(), meta.current); // "base" tidak diubah, jadi setelah dimuat ulang pola ini terkirim sebagai perubahan
     await idbClear(ns, cur.dt);

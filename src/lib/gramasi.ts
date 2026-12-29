@@ -7,12 +7,18 @@ export type PMeal = "Lunch" | "Supper";
 // n[i] = nama yang diketik untuk baris i (kosong = bawaan; baris 2-5 selalu mengikuti Test Food). g[i] = gramasi.
 // buah = baris 8 berisi buah (nama buahnya di n[7]), kalau tidak: Agar-agar.
 export type PM = { meal: PMeal; cat: string; n: string[]; g: string[]; buah: boolean };
+// Isian disimpan per waktu makan, jadi pindah Lunch <-> Supper di Info umum tidak menghapus isian yang lain.
+export type PMs = Partial<Record<PMeal, PM>>;
 export const PM_ROWS = 8;
 export const pmDefault = (meal: PMeal = "Lunch"): PM => ({ meal, cat: "CATERING PT DPS", n: Array(PM_ROWS).fill(""), g: Array(PM_ROWS).fill(""), buah: false });
-export const pmOf = (s: State): PM => {
-  const p = s.pm, meal: PMeal = p?.meal === "Supper" || (!p && s.meal === "Supper") ? "Supper" : "Lunch";
+// Waktu makan Gramasi = waktu makan di Info umum; null kalau Breakfast/Dinner (tidak ada packmeal).
+export const pmMeal = (s: State): PMeal | null => (s.meal === "Lunch" || s.meal === "Supper" ? s.meal : null);
+// Isian lama (satu PM dengan .meal) dibaca sebagai isian waktu makan itu.
+export const pmAll = (s: State): PMs => { const a = s.pm as PMs | PM | undefined; return a && typeof (a as PM).meal === "string" ? { [(a as PM).meal]: a as PM } : (a as PMs) ?? {}; };
+export const pmOf = (s: State, meal: PMeal = pmMeal(s) ?? "Lunch"): PM => {
+  const all = pmAll(s), p = all[meal];
   const d = pmDefault(meal), pad8 = (a: unknown, v: string) => Array.from({ length: PM_ROWS }, (_, i) => (Array.isArray(a) && typeof a[i] === "string" ? (a[i] as string) : v));
-  return { meal, cat: typeof p?.cat === "string" ? p.cat : d.cat, n: pad8(p?.n, ""), g: pad8(p?.g, ""), buah: !!p?.buah };
+  return { meal, cat: typeof p?.cat === "string" ? p.cat : Object.values(all).find((x) => typeof x?.cat === "string")?.cat ?? d.cat, n: pad8(p?.n, ""), g: pad8(p?.g, ""), buah: !!p?.buah };
 };
 
 // Gramasi standar (gram) per nomor: Rice, MC Ayam, MC Ikan, Second, Vegetable. Nomor 6-8 tanpa standar.

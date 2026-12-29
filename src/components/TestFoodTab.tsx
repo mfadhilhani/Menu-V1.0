@@ -8,6 +8,7 @@ import { useSendGuard } from "./SendGuard";
 import { SortableList } from "./Sortable";
 import TfCollage from "./TfCollage";
 import FoodSample from "./FoodSample";
+import GramasiKirim from "./GramasiKirim";
 import Organoleptik from "./Organoleptik";
 
 type SetList = (fn: (l: TF[]) => TF[]) => void;
@@ -46,6 +47,7 @@ function Rows({ list, set, aria, sync, origin, fmt }: { list: TF[]; set: SetList
 // site/imgSync: kunci site dan sinkron untuk tanda tangan Form Organoleptic.
 type Props = { s: State; up: (p: Partial<State>) => void; setList: (k: "menu" | "snack" | "buah") => SetList; sync: Sync; copy: (t: string) => void; wa: (t: string) => void; toast: (m: string) => void; ns: string; brand: Brand | null; site: string; imgSync: boolean };
 export default function TestFoodTab({ s, up, setList, sync, copy, wa, toast, ns, brand, site, imgSync }: Props) {
+  const packmeal = s.meal === "Lunch" || s.meal === "Supper";
   const d = cur(s), fmt = s.tfFmt === 1 ? 1 : 2, guard = useSendGuard();
   const add = (k: "menu" | "snack" | "buah") => setList(k)((l) => [...l, { id: uid(), n: "", k: "Ok", sc: 5 }]);
   const text = testFoodReport(s);
@@ -121,6 +123,7 @@ export default function TestFoodTab({ s, up, setList, sync, copy, wa, toast, ns,
         </div>
       </section>
       <TfCollage text={text} date={s.dt} toast={toast} ns={ns} meal={s.meal} />
+      {packmeal && <GramasiKirim s={s} ns={ns} toast={toast} open={() => { up({ tab: "gram" }); window.scrollTo({ top: 0 }); }} />}
       {fmt === 2 && <Organoleptik s={s} site={site} sync={imgSync} toast={toast} />}
       {fmt === 2 && <FoodSample s={s} up={up} site={site} sync={imgSync} toast={toast} />}
     </>

@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { gramasiText, pmOf, pmRows, zipName } from "@/lib/gramasi";
+import type { PM } from "@/lib/gramasi";
 import { kaloriReport, testFoodReport } from "@/lib/report";
 import { baseState } from "./fixtures";
 
@@ -9,7 +10,7 @@ function supper() {
   const s = baseState({ dt: "2026-12-05", meal: "Supper" });
   const m = s.md.Supper.menu; // Nasi Putih, m1-m4, Sambal
   m[1].n = "Ayam goreng kremes"; m[2].n = "Ikan asam manis"; m[3].n = "kwetiau goreng"; m[4].n = "cah sayuran";
-  s.pm = { ...pmOf(s), g: ["310", "77", "79", "46", "108", "22", "16", "43"], n: ["", "", "", "", "", "", "", ""] };
+  s.pm = { Supper: { ...pmOf(s), g: ["310", "77", "79", "46", "108", "22", "16", "43"], n: ["", "", "", "", "", "", "", ""] } };
   return s;
 }
 
@@ -28,7 +29,7 @@ test("gramasi: teks sesuai contoh (nomor 1 nasi, 2-5 dari Test Food, 6-7 bawaan,
 test("gramasi: nomor 1, 6, 7 bisa diganti; nomor 8 bisa buah; baris tanpa nama dilewati; gram kosong ditulis -", () => {
   const s = supper();
   s.md.Supper.menu[4].n = "";
-  s.pm = { ...s.pm!, n: ["Nasi Merah", "", "", "", "", "Sambal Matah", "Emping", "Semangka"], buah: true, g: [...s.pm!.g.slice(0, 7), ""] };
+  s.pm = { Supper: { ...pmOf(s), n: ["Nasi Merah", "", "", "", "", "Sambal Matah", "Emping", "Semangka"], buah: true, g: [...pmOf(s).g.slice(0, 7), ""] } };
   const r = pmRows(s, pmOf(s));
   assert.deepEqual(r.map((x) => x.name), ["Nasi Merah", "Ayam Goreng Kremes", "Ikan Asam Manis", "Kwetiau Goreng", "", "Sambal Matah", "Emping", "Semangka"]);
   const t = gramasiText(s);
@@ -53,7 +54,7 @@ test("gramasi: standar 300/75/70/40/100, di bawah standar = tidak sesuai, nomor 
   const ok = pmRows(supper(), pmOf(supper()));
   assert.deepEqual(ok.map((r) => r.ok), [true, true, true, true, true, null, null, null]); // contoh pengguna: semuanya di atas standar
   const s = supper();
-  s.pm = { ...s.pm!, g: ["299,9", "75", "", "39", "100", "1", "1", "1"] };
+  s.pm = { Supper: { ...pmOf(s), g: ["299,9", "75", "", "39", "100", "1", "1", "1"] } };
   assert.deepEqual(pmRows(s, pmOf(s)).map((r) => r.ok), [false, true, null, false, true, null, null, null]);
   assert.ok(!gramasiText(s).includes("standar")); // penanda warna hanya di web, tidak di teks WhatsApp
 });
@@ -83,4 +84,16 @@ test("kalori gramasi = gram / 100 × kkal per 100 g", async () => {
   assert.equal(kalOf("77,5", 200), 155);
   assert.equal(kalOf("", 130), null);
   assert.equal(kalOf("100", null), null);
+});
+
+test("gramasi: waktu makan mengikuti Info umum, isian Lunch dan Supper terpisah, isian lama tetap terbaca", () => {
+  const s = supper();
+  assert.equal(pmOf(s).meal, "Supper");
+  assert.equal(pmOf({ ...s, meal: "Lunch" }).g[0], ""); // Lunch belum diisi; Supper tidak ikut
+  assert.equal(pmOf({ ...s, meal: "Lunch" }, "Supper").g[0], "310");
+  assert.equal(pmOf({ ...s, meal: "Dinner" }).meal, "Lunch"); // Breakfast/Dinner: tidak ada packmeal, form tidak ditampilkan
+  const lama: PM = { ...pmOf(s), cat: "KATERING LAMA" }; // bentuk lama: satu isian dengan .meal
+  const old = { ...s, pm: lama as never };
+  assert.equal(pmOf(old).g[0], "310");
+  assert.equal(pmOf({ ...old, meal: "Lunch" }).cat, "KATERING LAMA"); // katering dipakai bersama
 });
