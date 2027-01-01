@@ -106,8 +106,9 @@ export function lowScores(s: State) {
   return all.filter((r) => r.n.trim() && skorOf(r) <= 2).map((r) => toTitle(r.n));
 }
 
-export function kaloriInfo(s: State) {
-  const rows = cur(s).rows.filter((r) => r.n.trim()).map((r) => ({ ...r, kv: num(r.kkal), gv: num(r.gram) ?? 100 }));
+// porsi = hitung memakai gram tiap baris (hanya di web). Tanpa porsi = per 100 g, seperti laporan WhatsApp.
+export function kaloriInfo(s: State, porsi = false) {
+  const rows = cur(s).rows.filter((r) => r.n.trim()).map((r) => ({ ...r, kv: num(r.kkal), gv: porsi ? num(r.gram) ?? 100 : 100 }));
   const all = rows.reduce((a, r) => a + (r.kv != null ? (r.kv * r.gv) / 100 : 0), 0);
   const skip = s.rule && all >= LIMIT;
   const tot = rows.reduce((a, r) => a + (r.kv != null && !(skip && EXC.test(r.n)) ? (r.kv * r.gv) / 100 : 0), 0);
@@ -120,8 +121,7 @@ export function kaloriReport(s: State) {
   rows.forEach((r) => {
     const e = r.ic || icon(r.n) || "🍽️", nm = toTitle(r.n);
     if (r.kv == null) { L.push(`${e} ${nm}`, ""); return; }
-    const sub = (r.kv * r.gv) / 100;
-    L.push(r.gv === 100 ? `${e} ${nm} (${fmt(r.kv)} kkal)` : `${e} ${nm} (${fmt(r.kv)} kkal/100 g) – porsi ${fmt(r.gv)} g = ${fmt(sub)} kkal`, "");
+    L.push(`${e} ${nm} (${fmt(r.kv)} kkal)`, "");
   });
   L.push(`Total Kalori = ${fmt(tot)}kkal`, "", "🌹Selamat Menikmati 🌹");
   return L.join("\n");

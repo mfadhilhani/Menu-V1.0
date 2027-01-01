@@ -14,13 +14,14 @@ import type { Brand } from "@/lib/canvas";
 import type { Ask } from "./Confirm";
 import { Slot } from "@/lib/report";
 import { uid } from "./TestFoodTab";
+import { kalOf } from "@/lib/gramasi";
 
 type SetRows = (fn: (l: KR[]) => KR[]) => void;
 
 function Row({ r, handle, upd, del, sync }: { r: KR; handle: React.ReactNode; upd: (id: string, p: Partial<KR>) => void; del: () => void; sync: Sync }) {
   const { foods, patchFood, addManual } = useFoods();
   const [pick, setPick] = useState(false);
-  const auto = icon(r.n) || "🍽️", shown = r.ic || auto;
+  const auto = icon(r.n) || "🍽️", shown = r.ic || auto, kal = r.n.trim() ? kalOf(r.gram, num(r.kkal)) : null;
   // Koreksi kalori langsung di baris ikut memperbarui Sheet (dianggap sudah dicek).
   const saveKkal = () => {
     const f = foods.find((x) => x.key === norm(r.n)), v = num(r.kkal);
@@ -57,6 +58,7 @@ function Row({ r, handle, upd, del, sync }: { r: KR; handle: React.ReactNode; up
       <button type="button" className="x" aria-label="Hapus baris" onClick={del}>✕</button>
       <input className="kk" inputMode="decimal" placeholder="kkal" title="kkal per 100 g" value={r.kkal} onChange={(e) => (r.sid ? sync.kkal(r.sid, e.target.value) : upd(r.id, { kkal: e.target.value }))} onBlur={saveKkal} />
       <input className="gr" inputMode="decimal" placeholder="gram" title="Porsi (gram)" value={r.gram} onChange={(e) => upd(r.id, { gram: e.target.value })} />
+      {kal != null && <p className="gr-n" style={{ gridColumn: "3/5", gridRow: 3, margin: 0 }}>{r.gram} gr ÷ 100 × {fmt(num(r.kkal)!)} kkal = {fmt(kal)} kkal</p>}
     </div>
   );
 }
@@ -66,7 +68,7 @@ export default function KaloriTab({ s, up, setRows, setSlots, sync, copy, wa, to
   const guard = useSendGuard();
   const d = cur(s), pola = s.meal === "Breakfast" || s.meal === "Dinner";
   const upd = (id: string, p: Partial<KR>) => setRows((l) => l.map((x) => (x.id === id ? { ...x, ...p } : x)));
-  const info = kaloriInfo(s), report = kaloriReport(s), warna = warnaMessage(s);
+  const info = kaloriInfo(s), porsi = kaloriInfo(s, true), report = kaloriReport(s), warna = warnaMessage(s);
   if (!pola) {
     return (
       <section>
@@ -102,7 +104,8 @@ export default function KaloriTab({ s, up, setRows, setSlots, sync, copy, wa, to
             actions: [{ label: "Ya, kosongkan", kind: "d", run: () => setRows(() => Array.from({ length: 6 }, () => ({ id: uid(), n: "", kkal: "", gram: "100" }))) }],
           })}>Kosongkan</button>
         </div>
-        <div className="note">Di bawah nama: kiri = kkal per 100 g, kanan = porsi (gram). Kalori terisi dari Sheet; kalau kamu mengubah angkanya, Sheet ikut diperbarui. Baris tanpa kalori tidak ikut dijumlahkan. Geser ⠿ untuk memindah urutan.</div>
+        <p style={{ margin: "4px 0 0" }}><b>Total kalori porsi: {fmt(Math.round(porsi.tot * 10) / 10)} kkal</b></p>
+        <div className="note">Di bawah nama: kiri = kkal per 100 g, kanan = porsi (gram). Porsi otomatis memakai gramasi standar tanpa timbang (Nasi Putih 300, menu 2–5: 75, 70, 40, 100, Sambal dan Kerupuk 10 g; lainnya 100 g) dan boleh diubah. Hitungan porsi hanya di web; laporan WhatsApp tetap per 100 g. Kalori terisi dari Sheet; kalau kamu mengubah angkanya, Sheet ikut diperbarui. Baris tanpa kalori tidak ikut dijumlahkan. Geser ⠿ untuk memindah urutan.</div>
       </section>
       <PosterSection s={s} up={up} setSlots={setSlots} sync={sync} toast={toast} ns={ns} brand={brand} />
       <CardsSection rows={d.rows} toast={toast} />

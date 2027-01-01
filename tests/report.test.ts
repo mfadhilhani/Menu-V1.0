@@ -60,7 +60,7 @@ test("Dinner: Snack dan Buah tampil kalau diisi", () => {
 test("laporan kalori: aturan 1.800 kkal tidak menghitung sambal dan kerupuk", () => {
   const s = baseState();
   const rows = s.md.Breakfast.rows;
-  rows[0].kkal = "1500";
+  rows[0].kkal = "1500"; rows[0].gram = "100";
   rows[5].kkal = "300"; // Sambal
   rows[6].kkal = "100"; // Kerupuk
   const info = kaloriInfo(s);
@@ -71,6 +71,10 @@ test("laporan kalori: aturan 1.800 kkal tidak menghitung sambal dan kerupuk", ()
   assert.equal(r[0], "🍽️ Menu Breakfast DH BCP 🍽️");
   assert.equal(r[2], "🌈 Camp Pelangi 🌈");
   assert.ok(kaloriReport(s).includes("Total Kalori = 1.500kkal"));
+  // porsi (gram) hanya untuk web: laporan WhatsApp tetap per 100 g
+  rows[1].n = "Ayam Bakar"; rows[1].kkal = "200"; // porsi standar 75 g
+  assert.ok(kaloriReport(s).includes("Ayam Bakar (200 kkal)") && !kaloriReport(s).includes("porsi"));
+  assert.equal(kaloriInfo(s, true).all, 1500 + 150 + 30 + 10); // nasi 100 g (diubah), ayam 75 g, sambal & kerupuk 10 g
 });
 
 test("pesan kode warna", () => {
