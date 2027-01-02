@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { blobOf, Brand, drawKolase, drawPoster, posterDate, EXTRA_MAX, Meal, SlotView, SLOT_COUNT, TEMPLATE_NAMES, tvFrames } from "@/lib/canvas";
+import { blobOf, Brand, DINNER_TEMPLATES, drawKolase, drawPoster, posterDate, EXTRA_MAX, Meal, SlotView, SLOT_COUNT, TEMPLATE_NAMES, tvFrames } from "@/lib/canvas";
 import { slotKey } from "@/lib/days";
 import { setLapImage } from "@/lib/laporanStore";
 import { libDel, libGet, libPut } from "@/lib/photolib";
@@ -21,14 +21,15 @@ export default function PosterSection({ s, up, setSlots, sync, toast, ns, brand 
   const guard = useSendGuard();
   const meal = s.meal as Meal, dinner = meal === "Dinner";
   const slots = cur(s).slots, set = setSlots;
-  const tplOf = (k: string) => Math.min(TEMPLATE_NAMES.length - 1, Math.max(0, Math.round(s.pt?.[k] ?? 0)));
+  const names = (k: string) => (k === "Dinner" ? DINNER_TEMPLATES : TEMPLATE_NAMES); // Galeri Malam hanya untuk poster biasa Dinner
+  const tplOf = (k: string) => Math.min(names(k).length - 1, Math.max(0, Math.round(s.pt?.[k] ?? 0)));
   const tpl = tplOf(meal), tplK = tplOf(meal + "-kolase");
   const label = s.pl?.[meal] ?? "";
   const picker = (k: string, cur: number, what: string) => (
     <>
       <p className="hint" style={{ margin: "0 0 6px" }}>Pilih desain {what} {meal}:</p>
       <div className="seg" role="radiogroup" aria-label={`Desain ${what} ${meal}`}>
-        {TEMPLATE_NAMES.map((t, i) => (
+        {names(k).map((t, i) => (
           <button key={t} type="button" role="radio" aria-checked={cur === i} className={cur === i ? "on" : ""} onClick={() => up({ pt: { ...s.pt, [k]: i } })}>{t}</button>
         ))}
       </div>

@@ -160,6 +160,7 @@ export const posterDate = (dt: string) => { const d = dateParts(dt); return `${d
 
 // label = pengganti tulisan nama waktu makan di template tema (desain asli tidak punya tulisan itu).
 export async function drawPoster(cv: HTMLCanvasElement, meal: Meal, slots: SlotView[], brand?: Brand | null, tpl = 0, date = "", label = "") {
+  if (meal === "Dinner" && tpl === TEMPLATE_NAMES.length) { await loadFonts(); return drawGaleri(cv, slots, brand, date, label); }
   const th = THEMES[tpl - 1];
   if (th) { await Promise.all([loadFonts(), document.fonts.load(`400 120px "Archivo Black"`, "MENU").catch(() => {})]); return drawThemed(cv, meal, slots, th, brand, date, label); }
   const [bg] = await Promise.all([loadSrc(meal === "Breakfast" ? "/assets/poster-breakfast.png" : "/assets/poster-dinner.jpg"), loadFonts()]);
@@ -230,6 +231,67 @@ const THEMES: Theme[] = [
   { name: "Biru Elegan", bg: ["#0D1B3E", "#1E3A70"], deco: "#F5C542", accent: "#F5C542", ink: "#FFFFFF", card: "#172C5E", pill: "#F5C542", pillInk: "#0D1B3E", pattern: "stripes" },
 ];
 export const TEMPLATE_NAMES = ["Desain asli (bawaan)", ...THEMES.map((t) => t.name)];
+// Poster Dinner punya satu desain tambahan (hanya poster biasa, bukan kolase/video): Galeri Malam.
+export const DINNER_TEMPLATES = [...TEMPLATE_NAMES, "Galeri Malam (foto & nama)"];
+
+// ---------- Galeri Malam (Dinner) ----------
+// Latar gelap hangat dengan bingkai emas, foto berbingkai lengkung, nama di bawah foto. Tanpa deskripsi dan kalori.
+const GOLD = "#D9B26A", CREAM = "#F6E7C8";
+function arch(X: Ctx, x: number, y: number, w: number, h: number) {
+  const r = w / 2;
+  X.beginPath(); X.moveTo(x, y + h); X.lineTo(x, y + r); X.arc(x + r, y + r, r, Math.PI, 0); X.lineTo(x + w, y + h); X.closePath();
+}
+function diamond(X: Ctx, x: number, y: number, s: number) {
+  X.beginPath(); X.moveTo(x, y - s); X.lineTo(x + s, y); X.lineTo(x, y + s); X.lineTo(x - s, y); X.closePath(); X.fill();
+}
+const spaced = (t: string) => t.split("").join(" ");
+async function drawGaleri(cv: HTMLCanvasElement, slots: SlotView[], brand: Brand | null | undefined, date: string, label: string) {
+  const W = 1414, M = 86, G = 36, cols = 3, n = Math.max(slots.length, 1), rows = Math.ceil(n / cols);
+  const cw = (W - 2 * M - (cols - 1) * G) / cols, ph = 470, RH = ph + 140, HEAD = date ? 600 : 550, FOOT = 220;
+  cv.width = W; cv.height = HEAD + rows * RH + FOOT;
+  const X = ctx2d(cv), H = cv.height;
+  X.imageSmoothingQuality = "high";
+  const g = X.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#1C1411"); g.addColorStop(1, "#301C15");
+  X.fillStyle = g; X.fillRect(0, 0, W, H);
+  const glow = X.createRadialGradient(W / 2, 340, 30, W / 2, 340, 760);
+  glow.addColorStop(0, "rgba(217,178,106,.24)"); glow.addColorStop(1, "rgba(217,178,106,0)");
+  X.fillStyle = glow; X.fillRect(0, 0, W, H);
+  // bingkai ganda + hiasan sudut
+  X.strokeStyle = GOLD; X.fillStyle = GOLD; X.lineWidth = 3; X.strokeRect(28, 28, W - 56, H - 56);
+  X.globalAlpha = 0.5; X.lineWidth = 1.5; X.strokeRect(42, 42, W - 84, H - 84); X.globalAlpha = 1;
+  [[28, 28], [W - 28, 28], [28, H - 28], [W - 28, H - 28]].forEach(([x, y]) => diamond(X, x, y, 14));
+  await drawLogos(X, W, brand, M, 64, 100);
+  // judul
+  const site = brand?.site?.trim() || "BCP", st = (/^site\b/i.test(site) ? site : `Site ${site}`).toUpperCase(), lb = (label.trim() || "Dinner").toUpperCase();
+  X.textAlign = "center"; X.textBaseline = "middle";
+  X.fillStyle = GOLD; X.font = `700 38px ${DF}`; X.fillText(spaced("MENU"), W / 2, 240);
+  X.fillStyle = CREAM; fit(X, lb, (fs) => `700 ${fs}px ${TF}`, 136, W - 2 * M - 40, 50, 4); X.fillText(lb, W / 2, 350);
+  X.fillStyle = GOLD; X.fillRect(W / 2 - 280, 437, 240, 2); X.fillRect(W / 2 + 40, 437, 240, 2); diamond(X, W / 2, 438, 11);
+  fit(X, spaced(st), (fs) => `400 ${fs}px ${DF}`, 32, W - 2 * M, 18, 2); X.fillText(spaced(st), W / 2, 492);
+  if (date) { X.fillStyle = CREAM; X.globalAlpha = 0.85; fit(X, date, (fs) => `italic 400 ${fs}px ${DF}`, 34, W - 2 * M, 20, 2); X.fillText(date, W / 2, 544); X.globalAlpha = 1; }
+  // foto + nama
+  slots.forEach((p, i) => {
+    const row = Math.floor(i / cols), inRow = Math.min(cols, n - row * cols), off = ((cols - inRow) * (cw + G)) / 2;
+    const x = M + off + (i % cols) * (cw + G), y = HEAD + row * RH, nm = p.name.trim().toUpperCase();
+    X.save(); arch(X, x, y, cw, ph); X.shadowColor = "rgba(0,0,0,.5)"; X.shadowBlur = 26; X.shadowOffsetY = 12; X.fillStyle = "#3A2A22"; X.fill(); X.restore();
+    X.save(); arch(X, x, y, cw, ph); X.clip();
+    if (p.img) { const k = Math.max(cw / wOf(p.img), ph / hOf(p.img)), iw = wOf(p.img) * k, ih = hOf(p.img) * k; X.drawImage(p.img, x + cw / 2 - iw / 2, y + ph / 2 - ih / 2, iw, ih); }
+    else { X.fillStyle = "rgba(217,178,106,.12)"; X.fillRect(x, y, cw, ph); }
+    X.restore();
+    X.strokeStyle = GOLD; X.lineWidth = 4; arch(X, x, y, cw, ph); X.stroke();
+    X.globalAlpha = 0.6; X.lineWidth = 2; arch(X, x - 10, y - 10, cw + 20, ph + 20); X.stroke(); X.globalAlpha = 1;
+    if (!nm) return;
+    X.fillStyle = CREAM; X.textAlign = "center"; X.textBaseline = "middle";
+    fit(X, nm, (fs) => `700 ${fs}px ${TF}`, 36, cw, 26, 1);
+    const L = X.measureText(nm).width > cw ? wrap(X, nm, cw).slice(0, 2) : [nm], ty = y + ph + (L.length > 1 ? 44 : 58);
+    L.forEach((t, k) => X.fillText(t, x + cw / 2, ty + k * 36));
+    X.fillStyle = GOLD; X.fillRect(x + cw / 2 - 30, ty + (L.length - 1) * 36 + 38, 60, 3);
+  });
+  X.fillStyle = GOLD; X.textAlign = "center"; X.textBaseline = "middle";
+  X.font = `italic 700 66px ${TF}`; X.fillText("Selamat Menikmati", W / 2, H - FOOT / 2 - 14);
+  const fw = X.measureText("Selamat Menikmati").width / 2 + 40;
+  diamond(X, W / 2 - fw, H - FOOT / 2 - 14, 9); diamond(X, W / 2 + fw, H - FOOT / 2 - 14, 9);
+}
 
 async function drawThemed(cv: HTMLCanvasElement, meal: Meal, slots: SlotView[], th: Theme, brand?: Brand | null, date = "", label = "") {
   const bf = meal === "Breakfast", W = 1414, n = Math.max(slots.length, 1), cols = bf ? 2 : 3, rows = Math.ceil(n / cols);
@@ -298,6 +360,10 @@ async function themeBg(X: Ctx, W: number, H: number, th: Theme, brand: Brand | n
   else if (th.pattern === "waves") { X.lineWidth = 7; for (let y = 60; y < H; y += 150) { X.beginPath(); for (let x = 0; x <= W; x += 10) X.lineTo(x, y + Math.sin(x / 70) * 22); X.stroke(); } }
   else { X.lineWidth = 16; for (let x = -H; x < W; x += 130) { X.beginPath(); X.moveTo(x, 0); X.lineTo(x + H, H); X.stroke(); } }
   X.restore();
+  await drawLogos(X, W, brand, m, top, lh);
+}
+// Logo kiri = logo unggahan (site lain) atau logo DPS, kanan = logo DH (Site BCP), masing-masing di kotak putih.
+async function drawLogos(X: Ctx, W: number, brand: Brand | null | undefined, m: number, top: number, lh: number) {
   const p = lh * 0.12, r = lh * 0.15;
   const logo = brand?.logo ?? (await loadSrc("/assets/logo.jpg").catch(() => null));
   if (logo) {
