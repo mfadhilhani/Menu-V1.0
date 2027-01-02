@@ -57,7 +57,8 @@ export function thinkingFor(model: string): string | undefined {
   return undefined;
 }
 
-// Status model per instance server: model yang tidak ada (404) dilewati 6 jam, yang kena batas (429) 60 detik.
+// Status model per instance server: model yang tidak ada (404) dilewati 6 jam, yang kena batas (429) 60 detik,
+// yang sedang penuh (5xx) atau lambat (batas waktu) 2 menit.
 const g = globalThis as unknown as {
   __aiSkip?: Map<string, number>;
   __aiCache?: Map<string, { at: number; food: AIFood }>;
@@ -66,7 +67,7 @@ const g = globalThis as unknown as {
 const skip = (g.__aiSkip ??= new Map());
 const cache = (g.__aiCache ??= new Map());
 const waiting = (g.__aiWait ??= new Map());
-const CACHE_MS = 15 * 60000;
+const CACHE_MS = 15 * 60000, BUSY_MS = 120000;
 const skipped = (m: string) => (skip.get(m) ?? 0) > Date.now();
 
 // Rujukan = makanan di Sheet yang sudah dicek dan mirip namanya, dikirim bersama permintaan supaya angkanya konsisten.
@@ -123,13 +124,15 @@ async function run(name: string, key: string, known: Set<string>, refs: Ref[]): 
   const chain = modelChain();
   // Kalau semua model sedang dilewati, tetap coba semuanya (lebih baik daripada langsung gagal).
   const order = chain.every(skipped) ? chain : chain.filter((m) => !skipped(m));
-  for (const model of order) {
+  for (const [i, model] of order.entries()) {
     let useThinking = true;
+    // Masih ada cadangan: jangan menunggu lama model ini (model sibuk bisa 8 detik baru menjawab 503).
+    const alone = i === order.length - 1;
     for (let a = 0; a < 3; a++) {
       const left = deadline - Date.now();
       if (left < 2500) throw last;
       try {
-        return await once(model, name, key, Math.min(9000, left), known, useThinking, refs);
+        return await once(model, name, key, Math.min(alone ? 9000 : 5000, left), known, useThinking, refs);
       } catch (e) {
         if (e instanceof AIError && e.code === "notfood") throw e;
         if (e instanceof HttpErr) {
@@ -141,10 +144,14 @@ async function run(name: string, key: string, known: Set<string>, refs: Ref[]): 
           if (e.status === 401 || e.status === 403) throw last;     // key salah/dibatasi: model lain tidak menolong
           if (e.status === 404) skip.set(model, Date.now() + 6 * 3600000);
           if (e.status === 429) skip.set(model, Date.now() + 60000);
-          if (TRANSIENT.has(e.status) && a === 0 && e.status !== 429) { await sleep(1200); continue; } // sekali coba ulang untuk lonjakan sementara
+          if (TRANSIENT.has(e.status) && e.status !== 429) {
+            if (!alone) { skip.set(model, Date.now() + BUSY_MS); break; } // model sibuk: langsung cadangan, permintaan berikutnya juga
+            if (a === 0) { await sleep(1200); continue; }              // model terakhir: sekali coba ulang untuk lonjakan sementara
+          }
           break;                                                    // 404/400/429: langsung model berikutnya
         }
         console.error("[gemini]", model, e instanceof Error ? e.message : e);
+        if (!(e instanceof AIError) && !alone) skip.set(model, Date.now() + BUSY_MS); // batas waktu/jaringan: lewati sementara
         last = e instanceof AIError ? e : new AIError("busy", `${model}: ${e instanceof Error ? e.message : "gagal"}`);
         break;
       }
