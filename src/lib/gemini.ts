@@ -38,10 +38,10 @@ function mock(name: string): AIFood {
   return { nama, deskripsi: `Contoh deskripsi singkat untuk ${nama} (mode coba).`, kkal: 60 + (h % 300) };
 }
 
-// Model utama lalu cadangan (semua punya tier gratis menurut halaman harga Gemini per 15 Okt 2026).
-// Model 2.5 dijadwalkan dimatikan 16 Oktober 2026, jadi tidak dipakai.
+// Model utama lalu cadangan (tier gratis). Uji 2 Jan 2027 (17 makanan yang sudah dicek di Sheet): 3.1 Flash-Lite paling dekat
+// (selisih rata-rata 20,5%, ~0,7 dtk), 3.5 Flash-Lite 22,8% (~0,9 dtk); 3.6/3.8 Flash di tier gratis selalu 503/429, jadi tidak dipakai.
 export const modelChain = () =>
-  [process.env.GEMINI_MODEL || "gemini-3.1-flash-lite", ...(process.env.GEMINI_FALLBACK_MODELS ?? "gemini-3.5-flash-lite,gemini-3.6-flash,gemini-3.8-flash").split(",")]
+  [process.env.GEMINI_MODEL || "gemini-3.1-flash-lite", ...(process.env.GEMINI_FALLBACK_MODELS ?? "gemini-3.5-flash-lite").split(",")]
     .map((s) => s.trim()).filter((m, i, a) => m && a.indexOf(m) === i);
 
 // Tingkat berpikir per model (dokumentasi "Gemini thinking", diperbarui 14 Okt 2026). Tugas ini sederhana,
